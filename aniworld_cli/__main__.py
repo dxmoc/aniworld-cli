@@ -58,6 +58,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="resolve and print the stream URL and headers, do not start mpv",
     )
+    p.add_argument(
+        "--login",
+        action="store_true",
+        help="save your aniworld.to remember_token cookie (avoids the captcha)",
+    )
+    p.add_argument("--logout", action="store_true", help="delete the saved login token")
     p.add_argument("--version", action="version", version=f"aniworld-cli {__version__}")
     return p
 
@@ -70,6 +76,39 @@ def _apply_env_overrides(args: argparse.Namespace) -> None:
         os.environ["ANIWORLD_LANG"] = args.lang
     if args.hoster:
         os.environ["ANIWORLD_HOSTER"] = args.hoster
+
+
+def _login() -> int:
+    """Read the user's remember_token without echo and save it."""
+    import getpass
+    from urllib.parse import urlparse
+
+    from . import auth, config
+
+    host = urlparse(config.BASE_URL).hostname or config.BASE_URL
+    print(i18n.t("login_steps", config.BASE_URL, host))
+    try:
+        token = getpass.getpass(i18n.t("login_prompt")).strip()
+    except (KeyboardInterrupt, EOFError):
+        print()
+        print(i18n.t("aborted"))
+        return 130
+    if not token:
+        print(i18n.t("login_empty"))
+        return 1
+    print(i18n.t("login_saved", auth.save_token(token)))
+    return 0
+
+
+def _logout() -> int:
+    import os
+
+    from . import auth
+
+    print(i18n.t("logout_done" if auth.delete_token() else "logout_none"))
+    if os.environ.get("ANIWORLD_TOKEN", "").strip():
+        print(i18n.t("logout_env_set"))
+    return 0
 
 
 def _force_utf8_stdio() -> None:
@@ -113,6 +152,10 @@ def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     args = build_parser().parse_args(_join_mpv_args(raw))
     _apply_env_overrides(args)
+    if args.login:
+        return _login()
+    if args.logout:
+        return _logout()
 
     # Import after env overrides so config picks them up.
     import requests
@@ -133,6 +176,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     except CaptchaRequired:
         cli.error(i18n.t("captcha_required"))
+        cli.login_hint()
         return 1
     except requests.RequestException:
         if args.debug:

@@ -103,6 +103,24 @@ STRINGS: dict[str, str] = {
         "All hosters failed to return a playable stream. "
         "Watch the episode in a browser: {}"
     ),
+    # Login (the user's own remember_token cookie)
+    "login_hint": "Log in to avoid this: aniworld-cli --login",
+    "token_expired": (
+        "You are logged in, but the captcha still came: your login token has "
+        "probably expired. Run aniworld-cli --login again."
+    ),
+    "login_steps": (
+        "Logged-in users get no captcha. To log in, copy your session cookie from your browser:\n"
+        "  1. Log in at {} in your browser.\n"
+        "  2. Press F12 and open Application (Chrome, Edge) or Storage (Firefox) > Cookies > {}.\n"
+        "  3. Copy the Value of the cookie named remember_token."
+    ),
+    "login_prompt": "Paste the remember_token value (input is hidden): ",
+    "login_saved": "Logged in. Token saved to {}",
+    "login_empty": "No token entered, nothing saved.",
+    "logout_done": "Logged out. Token deleted.",
+    "logout_none": "No saved token found.",
+    "logout_env_set": "ANIWORLD_TOKEN is still set in your environment and will be used.",
     # Update check
     "update_available": "Update available: {} (installed {}). Run: {}",
     # Debug

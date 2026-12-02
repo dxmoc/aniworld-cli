@@ -82,8 +82,19 @@ def get_session() -> requests.Session:
         adapter = HTTPAdapter(max_retries=retry)
         s.mount("https://", adapter)
         s.mount("http://", adapter)
+        _set_login_cookie(s)
         _session = s
     return _session
+
+
+def _set_login_cookie(s: requests.Session) -> None:
+    """Send the user's ``remember_token`` to the site's host only, if set."""
+    from . import auth
+
+    token = auth.load_token()
+    host = urlparse(config.BASE_URL).hostname
+    if token and host:
+        s.cookies.set(auth.COOKIE_NAME, token, domain=host, path="/")
 
 
 def _throttle() -> None:

@@ -492,6 +492,17 @@ def open_in_browser(url: str, reason: str = "captcha") -> None:
         except webbrowser.Error:
             opened = False
     error(i18n.t(f"{reason}_browser_{'opened' if opened else 'url'}", url))
+    login_hint(captcha=reason == "captcha")
+
+
+def login_hint(captcha: bool = True) -> None:
+    """Point at --login, or say the token expired when a token did not help."""
+    from . import auth
+
+    if auth.load_token() is None:
+        error(i18n.t("login_hint"))
+    elif captcha:
+        error(i18n.t("token_expired"))
 
 
 def post_playback_menu(
