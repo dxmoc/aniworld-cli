@@ -9,6 +9,10 @@ never raise into the playback flow.
 Location (override with ``ANIWORLD_STATE_DIR``):
 * Windows: ``%APPDATA%\\aniworld-cli\\state.json``
 * Linux/macOS: ``$XDG_CONFIG_HOME/aniworld-cli/state.json`` (``~/.config/...``)
+
+This is always a per-user directory and never depends on where the package is
+installed, so pipx venvs, the install.sh venv (under ``$XDG_DATA_HOME``) and
+read-only Nix store paths are never written to. The login token lives here too.
 """
 
 from __future__ import annotations
@@ -25,13 +29,20 @@ STATE_VERSION = 1
 
 
 def _state_dir() -> Path:
-    override = os.environ.get("ANIWORLD_STATE_DIR")
+    override = os.environ.get("ANIWORLD_STATE_DIR", "").strip()
     if override:
-        return Path(override)
+        # Expand a quoted "~/..." that the shell left alone.
+        return Path(os.path.expanduser(override))
     if sys.platform.startswith("win"):
+        # %APPDATA% (Roaming) is per-user; files created in it inherit its ACL,
+        # which by default grants access to the user, SYSTEM and Administrators only.
         base = os.environ.get("APPDATA") or os.path.expanduser("~")
         return Path(base) / "aniworld-cli"
-    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    # XDG: a relative $XDG_CONFIG_HOME is invalid and must be ignored; using it
+    # would write into the current directory.
+    base = os.environ.get("XDG_CONFIG_HOME", "")
+    if not os.path.isabs(base):
+        base = os.path.join(os.path.expanduser("~"), ".config")
     return Path(base) / "aniworld-cli"
 
 
