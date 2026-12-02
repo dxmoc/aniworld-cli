@@ -456,7 +456,7 @@ def resolve_and_play(
         open_in_browser(episode.url)
         return 1, next_lang
     if stream is None:
-        error(i18n.t("all_hosters_failed"))
+        open_in_browser(episode.url, reason="hosters")
         return 1, next_lang
 
     if args.debug:
@@ -468,10 +468,12 @@ def resolve_and_play(
     return play_stream(stream, args.player, title, args), next_lang
 
 
-def open_in_browser(url: str) -> None:
-    """Hand a captcha-gated episode to the default browser, or print its URL.
+def open_in_browser(url: str, reason: str = "captcha") -> None:
+    """Hand an unplayable episode to the default browser, or print its URL.
 
-    The captcha is never automated: the user solves it and watches there.
+    ``reason`` picks the message: "captcha" (the site's gate, which is never
+    automated: the user solves it and watches there) or "hosters" (no hoster
+    returned a playable stream).
     ``webbrowser.open`` returns False when no browser is usable (SSH, headless),
     and then only the URL is printed. On Linux without a display it is not
     called at all, since it would start a console browser (lynx, w3m) inside
@@ -489,7 +491,7 @@ def open_in_browser(url: str) -> None:
             opened = webbrowser.open(url)
         except webbrowser.Error:
             opened = False
-    error(i18n.t("captcha_browser_opened" if opened else "captcha_browser_url", url))
+    error(i18n.t(f"{reason}_browser_{'opened' if opened else 'url'}", url))
 
 
 def post_playback_menu(

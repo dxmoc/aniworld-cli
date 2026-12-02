@@ -35,7 +35,6 @@ STRINGS: dict[str, str] = {
     "resolving_hoster": "Resolving {}...",
     "extract_failed": "Could not resolve {}, trying the next hoster...",
     "stream_dead": "Stream from {} is not playable (e.g. 403), trying the next hoster...",
-    "all_hosters_failed": "No hoster returned a playable stream!",
     "resolved_stream": "{} links fetched",
     # Player
     "mpv_missing": "mpv not found!",
@@ -94,6 +93,14 @@ STRINGS: dict[str, str] = {
     ),
     "captcha_browser_url": (
         "aniworld.to asked for a Cloudflare captcha before handing out this stream. "
+        "Watch the episode in a browser: {}"
+    ),
+    "hosters_browser_opened": (
+        "All hosters failed to return a playable stream. "
+        "Opened the episode in your browser: {}"
+    ),
+    "hosters_browser_url": (
+        "All hosters failed to return a playable stream. "
         "Watch the episode in a browser: {}"
     ),
     # Update check

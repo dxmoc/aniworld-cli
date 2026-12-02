@@ -179,7 +179,7 @@ on Windows and `~/.config/aniworld-cli` (or `$XDG_CONFIG_HOME`) elsewhere.
 |---|---|
 | `mpv not found!` | Install mpv (see above) or pass `--player <path>`. |
 | `fzf not found!` | Only happens when installed from source without the bundled fzf. Install fzf or use the release wheel. |
-| `No hoster returned a playable stream!` | The hosters are down for this episode. Try again later or pick another language with `--lang`. |
+| `All hosters failed to return a playable stream` | The hosters are down for this episode. The episode page is opened in your browser (or its URL printed when no browser is usable), the same way as for the captcha below. Try again later or pick another language with `--lang`. |
 | `The site did not return data (HTTP ...)` | Your IP is blocked by the site's bot protection. On a VPN, reconnect to a different server. |
 | `aniworld.to asked for a Cloudflare captcha` | The site now gates its hoster links behind a Cloudflare Turnstile check that only a real browser can pass; aniworld-cli does not solve it. The episode page is opened in your default browser so you can watch there (in `--auto` mode once, then auto mode stops). Without a usable browser (SSH, headless) only the URL is printed: open it on a machine with a browser. |
 | `The site is behind a Cloudflare challenge` | The site is blocking automated access. An external [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) service can help (not included). |

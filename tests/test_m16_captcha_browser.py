@@ -108,3 +108,42 @@ def test_linux_wayland_counts_as_display(gated, opened, monkeypatch):
     monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
     cli.resolve_and_play(_episodes(1)[0], _args())
     assert opened == [URL.format(1)]
+
+
+@pytest.fixture
+def all_failed(monkeypatch):
+    """Every episode has hosters, but none of them yields a playable stream."""
+    monkeypatch.setattr(episode_mod, "list_hosters", lambda _ep: ["hoster"])
+    monkeypatch.setattr(cli, "_choose_language", lambda *_a: None)
+    monkeypatch.setattr(resolve_mod, "resolve_stream", lambda *_a, **_kw: (None, None))
+
+
+def test_all_hosters_failed_opens_episode_page(all_failed, opened, capsys):
+    rc, _lang = cli.resolve_and_play(_episodes(2)[1], _args())
+    assert rc == 1
+    assert opened == [URL.format(2)]
+    err = capsys.readouterr().err
+    assert "All hosters failed to return a playable stream." in err
+    assert "Opened the episode in your browser: " + URL.format(2) in err
+    assert "captcha" not in err
+
+
+def test_all_hosters_failed_headless_only_prints_url(all_failed, opened, monkeypatch, capsys):
+    monkeypatch.setattr(cli.sys, "platform", "linux")
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    rc, _lang = cli.resolve_and_play(_episodes(1)[0], _args())
+    assert rc == 1
+    assert opened == []
+    err = capsys.readouterr().err
+    assert "Watch the episode in a browser: " + URL.format(1) in err
+    assert "Opened" not in err
+
+
+def test_all_hosters_failed_auto_mode_opens_once(all_failed, opened, monkeypatch):
+    recorded = []
+    monkeypatch.setattr("aniworld_cli.state.record", lambda *a: recorded.append(a))
+    args = _args(auto=True, no_menu=False)
+    assert cli._playback_loop(Series("T", "t", "/t"), (1, _episodes(3), 0), args) == 1
+    assert opened == [URL.format(1)]
+    assert recorded == []
