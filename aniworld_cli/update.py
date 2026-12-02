@@ -47,12 +47,13 @@ def latest_version(now: float | None = None) -> str | None:
     try:
         cached = json.loads(cache.read_text(encoding="utf-8"))
         if now - float(cached["checked"]) < CHECK_EVERY:
-            return cached.get("latest")
+            latest = cached.get("latest")
+            return latest if isinstance(latest, str) else None
     except (OSError, ValueError, KeyError, TypeError):
         pass
     try:
         latest = _fetch_latest()
-    except (requests.RequestException, ValueError):
+    except Exception:  # noqa: BLE001 - odd responses must not break a start
         latest = None
     try:
         cache.parent.mkdir(parents=True, exist_ok=True)

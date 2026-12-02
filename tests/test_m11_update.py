@@ -60,3 +60,21 @@ def test_upgrade_command_matches_install(monkeypatch):
     monkeypatch.delattr(update.sys, "frozen")
     monkeypatch.setattr(update.sys, "prefix", "/nix/store/abc-python3")
     assert update.update_notice("0.2.3") is None
+
+
+@pytest.mark.parametrize("payload", [["not", "a", "dict"], "text", None, {"tag_name": 5}])
+def test_odd_release_json_is_silent(monkeypatch, payload):
+    class Resp:
+        status_code = 200
+
+        def json(self):
+            return payload
+
+    monkeypatch.setattr(update.requests, "get", lambda *_a, **_kw: Resp())
+    assert update.update_notice("0.2.3") is None
+
+
+def test_odd_cache_entry_is_silent(tmp_path, monkeypatch):
+    (tmp_path / "update-check.json").write_text('{"checked": 1000.0, "latest": 5}', encoding="utf-8")
+    monkeypatch.setattr(update, "_fetch_latest", lambda: pytest.fail("cache ignored"))
+    assert update.latest_version(now=1001.0) is None
