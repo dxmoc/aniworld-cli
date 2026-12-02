@@ -30,19 +30,23 @@
 - **Resume**: picking a series again offers to continue with the episode after
   the one you watched last, into the next season when one ends.
 - **Watchlist** (`-w`): jump back into a series you watched without searching.
-- **Binge mode** (`--auto`): plays the next episode automatically until the season ends.
+- **Binge mode** (`--auto`): plays the next episode automatically until the season
+  ends or an episode fails to play.
 - **Hoster fallback**: tries VOE, then Vidmoly. Every stream is checked before
   mpv starts, so a hoster that hands out dead (403) segments is skipped instead
   of stalling the player.
 - **mpv only**: streaming, no downloads. mpv shows `Series – S01E03 – Episode title` as the title.
 - **Update hint**: once a day it checks GitHub for a newer release and prints
-  the upgrade command (pipx or pip). Offline or rate-limited, it stays quiet.
+  the upgrade command (the install script you used, otherwise pipx or pip).
+  Offline or rate-limited, it stays quiet. It is skipped when the output is not
+  a terminal and for Nix installs.
 
 ## Install
 
 ### Quick install
 
-**Linux** (installs mpv with your package manager, asks for `sudo`):
+**Linux** (installs mpv, and Python if missing, with your package manager; asks
+for `sudo` when it needs to install something):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/dxmoc/aniworld-cli/main/install.sh | bash
@@ -55,13 +59,14 @@ irm https://raw.githubusercontent.com/dxmoc/aniworld-cli/main/install.ps1 | iex
 ```
 
 Run the same command again to update. The Linux script supports apt, dnf,
-pacman and zypper and installs into `~/.local/share/aniworld-cli`. The Windows
+pacman and zypper and installs into `~/.local/share/aniworld-cli` (or
+`$XDG_DATA_HOME/aniworld-cli`) with a link in `~/.local/bin`. The Windows
 script unpacks `aniworld-cli-windows.zip` from the latest release (aniworld-cli
 with Python and mpv) to `%LOCALAPPDATA%\aniworld-cli` and adds it to your `PATH`.
 Windows may warn about an unknown publisher because the exe is not signed.
 
-To uninstall, delete `~/.local/share/aniworld-cli` and `~/.local/bin/aniworld-cli`
-on Linux, or `%LOCALAPPDATA%\aniworld-cli` and its `PATH` entry on Windows.
+To uninstall, delete `~/.local/share/aniworld-cli` (or `$XDG_DATA_HOME/aniworld-cli`)
+and `~/.local/bin/aniworld-cli` on Linux, or `%LOCALAPPDATA%\aniworld-cli` and its `PATH` entry on Windows.
 
 ### Manual install
 
@@ -144,10 +149,11 @@ Menus with a single entry, such as a series with one season, are skipped.
 | `-w`, `--watchlist` | pick from series you watched before instead of searching |
 | `--episode S-E` | pick season and episode directly, e.g. `1-3` (`0-1` = first movie) |
 | `--no-menu` | no interactive menus, use arguments and defaults only |
-| `--auto` | play the next episode automatically until the season ends |
-| `--lang LIST` | language priority, e.g. `ger-dub,ger-sub,eng-sub` |
+| `--auto` | play the next episode automatically until the season ends; stops when an episode fails |
+| `--lang LIST` | language priority, e.g. `ger-dub,ger-sub,eng-sub`; skips the language menu and never uses languages missing from the list |
 | `--hoster LIST` | hoster priority, comma-separated, e.g. `Vidmoly,VOE` |
-| `--player PATH` | path to mpv (default: the bundled mpv on Windows, otherwise from `PATH`) |
+| `--player PATH` | path to mpv (default: the mpv bundled with the Windows release, otherwise from `PATH`) |
+| `--mpv-args ARGS` | extra mpv arguments in one string, e.g. `--mpv-args "--geometry=1280x720 --mute=yes"` |
 | `--debug` | print the stream URL and headers instead of starting mpv; shows full tracebacks |
 | `--version` | print the version |
 
@@ -158,9 +164,9 @@ Language tokens: `ger-dub` (German dub), `ger-sub` (German subtitles),
 
 | Variable | Effect |
 |---|---|
-| `ANIWORLD_LANG` | language priority, like `--lang` |
-| `ANIWORLD_HOSTER` | hoster priority, like `--hoster` |
-| `ANIWORLD_STATE_DIR` | where resume and watchlist data is stored |
+| `ANIWORLD_LANG` | language priority, like `--lang` (but the language menu is still shown; `--lang` wins if both are set) |
+| `ANIWORLD_HOSTER` | hoster priority, like `--hoster` (`--hoster` wins if both are set) |
+| `ANIWORLD_STATE_DIR` | where resume and watchlist data (and the update-check cache) is stored |
 | `ANIWORLD_BASE_URL` | override the site URL |
 | `ANIWORLD_UA` | custom User-Agent |
 
@@ -174,7 +180,9 @@ on Windows and `~/.config/aniworld-cli` (or `$XDG_CONFIG_HOME`) elsewhere.
 | `mpv not found!` | Install mpv (see above) or pass `--player <path>`. |
 | `fzf not found!` | Only happens when installed from source without the bundled fzf. Install fzf or use the release wheel. |
 | `No hoster returned a playable stream!` | The hosters are down for this episode. Try again later or pick another language with `--lang`. |
-| Cloudflare message | The site is blocking automated access. An external [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) service can help (not included). |
+| `The site did not return data (HTTP ...)` | Your IP is blocked by the site's bot protection. On a VPN, reconnect to a different server. |
+| `aniworld.to asked for a Cloudflare captcha` | Wait a few minutes and retry, or reconnect your VPN to a different server. |
+| `The site is behind a Cloudflare challenge` | The site is blocking automated access. An external [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) service can help (not included). |
 | Garbled characters on Windows | UTF-8 is forced automatically; on old consoles `chcp 65001` helps. |
 | No mpv window in WSL | WSL needs a GUI backend (WSLg on Windows 11). `--debug` still resolves the URL. |
 
