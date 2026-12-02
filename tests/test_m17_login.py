@@ -570,3 +570,122 @@ def test_full_token_never_printed(monkeypatch, capsys, site):
     assert long_token not in text
     assert text.count("********************n0%3D") == 5
     assert long_token[-6:] not in text
+
+
+# --- After --login, start the CLI after a short countdown (terminal only) ---
+
+
+@pytest.fixture
+def started(monkeypatch):
+    """Record cli.run calls with the token a fresh session would send."""
+    calls: list[str | None] = []
+
+    def fake_run(_args):
+        calls.append(auth.load_token())
+        return 0
+
+    monkeypatch.setattr(cli, "run", fake_run)
+    return calls
+
+
+def _tty(monkeypatch, stdin=True, stdout=True):
+    monkeypatch.setattr("sys.stdin.isatty", lambda: stdin)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: stdout)
+
+
+def _keys(monkeypatch, *results):
+    """Feed _wait_enter results one per second: False (timeout), True (Enter) or an exception."""
+    seen: list[float] = []
+    queue = list(results)
+
+    def fake_wait(timeout):
+        seen.append(timeout)
+        result = queue.pop(0) if queue else False
+        if isinstance(result, BaseException):
+            raise result
+        return result
+
+    monkeypatch.setattr(main_mod, "_wait_enter", fake_wait)
+    return seen
+
+
+def test_login_counts_down_then_starts(monkeypatch, capsys, started):
+    _tty(monkeypatch)
+    seen = _keys(monkeypatch)
+    code, out = _login(monkeypatch, capsys)
+    assert code == 0
+    assert seen == [1.0] * 5
+    for left in range(5, 0, -1):
+        assert f"\r\33[2KStarting aniworld-cli in {left}... (Enter: start now, Ctrl+C: quit)" in out
+    assert started == [TOKEN]
+
+
+def test_login_enter_starts_at_once(monkeypatch, capsys, started):
+    _tty(monkeypatch)
+    seen = _keys(monkeypatch, False, True)
+    code, out = _login(monkeypatch, capsys)
+    assert code == 0
+    assert len(seen) == 2
+    assert "Starting aniworld-cli in 3" not in out
+    assert started == [TOKEN]
+
+
+def test_login_ctrl_c_quits_cleanly(monkeypatch, capsys, started):
+    _tty(monkeypatch)
+    _keys(monkeypatch, False, KeyboardInterrupt())
+    code, out = _login(monkeypatch, capsys)
+    assert code == 0
+    assert "Traceback" not in out
+    assert started == []
+    assert auth.load_token() == TOKEN
+
+
+def test_login_unverified_also_starts(monkeypatch, capsys, site, started):
+    site.error = requests.ConnectionError("down")
+    _tty(monkeypatch)
+    _keys(monkeypatch, True)
+    code, out = _login(monkeypatch, capsys)
+    assert code == 0
+    assert "saved to" in out and "anyway." in out
+    assert started == [TOKEN]
+
+
+@pytest.mark.parametrize("stdin,stdout", [(False, True), (True, False), (False, False)])
+def test_login_without_terminal_does_not_start(monkeypatch, capsys, started, stdin, stdout):
+    _tty(monkeypatch, stdin, stdout)
+    seen = _keys(monkeypatch)
+    code, out = _login(monkeypatch, capsys)
+    assert code == 0
+    assert seen == [] and started == []
+    assert "Starting aniworld-cli" not in out
+
+
+def test_login_rejected_does_not_start(monkeypatch, capsys, site, started):
+    site.html = ANON_HTML
+    _tty(monkeypatch)
+    seen = _keys(monkeypatch)
+    assert _login(monkeypatch, capsys)[0] == 1
+    assert seen == [] and started == []
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX select path")
+def test_wait_enter_posix(monkeypatch):
+    import select
+    import sys
+
+    lines: list[str] = []
+
+    class FakeStdin:
+        def readline(self):
+            lines.append("typed")
+            return "abc\n"
+
+    monkeypatch.setattr(sys, "stdin", FakeStdin())
+    monkeypatch.setattr(select, "select", lambda r, w, x, t: (r, [], []))
+    assert main_mod._wait_enter(1.0) is True
+    assert lines == ["typed"]  # the line is consumed, not left for the search prompt
+
+    clock = iter([0.0, 0.5, 2.0])
+    monkeypatch.setattr("time.monotonic", lambda: next(clock))
+    monkeypatch.setattr(select, "select", lambda r, w, x, t: ([], [], []))
+    assert main_mod._wait_enter(1.0) is False

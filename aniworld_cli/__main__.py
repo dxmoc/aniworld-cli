@@ -112,6 +112,52 @@ def _login() -> int:
     return 0
 
 
+def _wait_enter(timeout: float) -> bool:
+    """Wait up to ``timeout`` seconds; True if Enter was pressed, other keys are ignored."""
+    import time
+
+    deadline = time.monotonic() + timeout
+    if sys.platform.startswith("win"):
+        import msvcrt
+
+        while time.monotonic() < deadline:
+            while msvcrt.kbhit():
+                key = msvcrt.getwch()
+                if key in ("\x00", "\xe0"):  # arrow and function keys come as two codes
+                    msvcrt.getwch()
+                elif key == "\x03":
+                    raise KeyboardInterrupt
+                elif key in ("\r", "\n"):
+                    print()  # getwch does not echo
+                    return True
+            time.sleep(0.05)
+        return False
+
+    import select
+
+    # The terminal is line-buffered: stdin becomes readable once Enter is pressed.
+    while (left := deadline - time.monotonic()) > 0:
+        if select.select([sys.stdin], [], [], left)[0]:
+            sys.stdin.readline()  # swallow the line so it does not reach the search prompt
+            return True
+    return False
+
+
+def _countdown(seconds: int = 5) -> bool:
+    """Count down in place before starting the CLI; False if the user quit with Ctrl+C."""
+    try:
+        for left in range(seconds, 0, -1):
+            sys.stdout.write("\r\33[2K" + i18n.t("login_start_countdown", left))
+            sys.stdout.flush()
+            if _wait_enter(1.0):
+                return True
+    except KeyboardInterrupt:
+        print()
+        return False
+    print()
+    return True
+
+
 def _logout() -> int:
     import os
 
@@ -169,7 +215,9 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(_join_mpv_args(raw))
     _apply_env_overrides(args)
     if args.login:
-        return _login()
+        code = _login()
+        if code != 0 or not (sys.stdin.isatty() and sys.stdout.isatty()) or not _countdown():
+            return code
     if args.logout:
         return _logout()
 

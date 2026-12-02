@@ -131,6 +131,7 @@ STRINGS: dict[str, str] = {
         "Could not verify the token with aniworld.to right now (site not reachable or "
         "blocked). Token {} saved to {} anyway."
     ),
+    "login_start_countdown": "Starting aniworld-cli in {}... (Enter: start now, Ctrl+C: quit)",
     "login_empty": "No token entered, nothing saved.",
     "login_invalid": (
         "That does not look like a remember_token value (it contains spaces), nothing saved. "
