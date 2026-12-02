@@ -205,8 +205,9 @@ sent only to aniworld.to; it is never printed, not even with `--debug`.
 `aniworld-cli --logout` deletes it. If the captcha comes back, the token has
 expired: log in again.
 
-The token gives access to your aniworld.to account: do not share it. Logging
-out in the browser makes it invalid.
+The token gives access to your aniworld.to account: treat it like a password and
+do not share it. Logging out in the browser does not invalidate it; if it leaked,
+change your aniworld.to password.
 
 ## Troubleshooting
 
