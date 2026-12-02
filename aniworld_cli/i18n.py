@@ -131,6 +131,10 @@ STRINGS: dict[str, str] = {
         "Could not verify the token with aniworld.to right now (site not reachable or "
         "blocked). Token {} saved to {} anyway."
     ),
+    "login_required_intro": (
+        "aniworld-cli needs your aniworld.to login once (it avoids the captcha)."
+    ),
+    "login_required": "A login token is required. Run aniworld-cli --login to log in.",
     "login_start_countdown": "Starting aniworld-cli in {}... (Enter: start now, Ctrl+C: quit)",
     "login_empty": "No token entered, nothing saved.",
     "login_invalid": (

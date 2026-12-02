@@ -158,6 +158,23 @@ def _countdown(seconds: int = 5) -> bool:
     return True
 
 
+def _require_login() -> bool:
+    """Run the login flow once when an interactive start finds no token.
+
+    Returns True to go on with the normal start (a token exists, was just
+    saved, or this is not an interactive terminal), False to stop.
+    """
+    from . import auth
+
+    if not (sys.stdin.isatty() and sys.stdout.isatty()) or auth.load_token() is not None:
+        return True
+    print(i18n.t("login_required_intro"), flush=True)
+    if _login() == 0:
+        return True
+    print(i18n.t("login_required"), file=sys.stderr)
+    return False
+
+
 def _logout() -> int:
     import os
 
@@ -220,6 +237,8 @@ def main(argv: list[str] | None = None) -> int:
             return code
     if args.logout:
         return _logout()
+    if not args.login and not _require_login():
+        return 1
 
     # Import after env overrides so config picks them up.
     import requests
