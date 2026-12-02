@@ -173,8 +173,10 @@ Language tokens: `ger-dub` (German dub), `ger-sub` (German subtitles),
 | `ANIWORLD_BASE_URL` | override the site URL |
 | `ANIWORLD_UA` | custom User-Agent |
 
-Resume and watchlist data lives in `state.json` under `%APPDATA%\aniworld-cli`
-on Windows and `~/.config/aniworld-cli` (or `$XDG_CONFIG_HOME`) elsewhere.
+Resume and watchlist data lives in `state.json` (the login token in `token`
+beside it) under `%APPDATA%\aniworld-cli` on Windows and `~/.config/aniworld-cli` (or
+`$XDG_CONFIG_HOME`) on Linux and macOS, also for pipx, install.sh and Nix
+installs. `ANIWORLD_STATE_DIR` overrides it.
 
 ### Log in (fixes the captcha)
 
@@ -182,14 +184,29 @@ aniworld.to shows no captcha to logged-in users. aniworld-cli can use your own
 account's login cookie; it does not solve or bypass the captcha.
 
 1. Log in at https://aniworld.to in your browser.
-2. Press F12 and open Application (Chrome, Edge) or Storage (Firefox) > Cookies > aniworld.to.
-3. Copy the Value of the cookie named `remember_token`.
+2. Open the developer tools and find the cookie `remember_token` for aniworld.to
+   (German UI names in brackets):
 
-Then run `aniworld-cli --login` and paste it (the input is hidden). The token
-is saved as `token` next to `state.json` (readable only by you on Linux/macOS)
-and sent only to aniworld.to; it is never printed, not even with `--debug`.
+   | Browser | Open with | Then |
+   |---|---|---|
+   | Chrome, Edge, Brave, Opera | F12 or Ctrl+Shift+I (macOS: Cmd+Option+I) | Application (Anwendung) > Storage (Speicher) > Cookies > https://aniworld.to |
+   | Firefox | F12 or Ctrl+Shift+I (macOS: Cmd+Option+I) | Storage (Web-Speicher) > Cookies > https://aniworld.to |
+   | Safari (macOS) | first enable the Develop menu: Safari > Settings (Einstellungen) > Advanced (Erweitert) > Show features for web developers (Funktionen für Webentwickler anzeigen); then Develop (Entwickler) > Show Web Inspector (Webinformationen einblenden), or Cmd+Option+I | Storage (Speicher) > Cookies > aniworld.to |
+
+   Older Safari versions call the setting "Show Develop menu in menu bar"
+   (Menü „Entwickler“ in der Menüleiste anzeigen).
+3. Copy the Value (Wert) of the cookie named `remember_token`. Leave it as shown,
+   including any `%3D` and similar.
+
+Then run `aniworld-cli --login` and paste it (the input is hidden). A pasted
+`remember_token=...;` line or surrounding quotes are cleaned up automatically.
+The token is saved as `token` next to `state.json` (readable only by you) and
+sent only to aniworld.to; it is never printed, not even with `--debug`.
 `aniworld-cli --logout` deletes it. If the captcha comes back, the token has
-expired: log in again. Treat the token like a password.
+expired: log in again.
+
+The token gives access to your aniworld.to account: do not share it. Logging
+out in the browser makes it invalid.
 
 ## Troubleshooting
 
