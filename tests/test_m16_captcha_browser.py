@@ -11,6 +11,7 @@ Offline: ``webbrowser`` and the resolver are stubbed, no network.
 from __future__ import annotations
 
 import argparse
+import os
 import webbrowser
 
 import pytest
@@ -147,3 +148,49 @@ def test_all_hosters_failed_auto_mode_opens_once(all_failed, opened, monkeypatch
     assert cli._playback_loop(Series("T", "t", "/t"), (1, _episodes(3), 0), args) == 1
     assert opened == [URL.format(1)]
     assert recorded == []
+
+
+@pytest.fixture
+def menu(monkeypatch):
+    """Fake fzf for the post-playback menu: records each header, then picks by label."""
+    headers: list[str] = []
+    picks = iter(["next", "quit"])
+
+    def fake_fzf(lines, header="", **_kw):
+        headers.append(header)
+        label = next(picks)
+        return next(line for line in lines if line.split("\t", 1)[1].startswith(label))
+
+    monkeypatch.setattr(cli, "iterfzf", fake_fzf)
+    monkeypatch.setattr("aniworld_cli.state.record", lambda *_a: None)
+    return headers
+
+
+def test_menu_header_shows_captcha_reason(gated, opened, menu):
+    cli._playback_loop(Series("T", "t", "/t"), (1, _episodes(3), 0), _args(no_menu=False))
+    assert "Opened the episode in your browser: " + URL.format(1) in menu[0].replace("\n", " ")
+    assert "Cloudflare captcha" in menu[0]
+
+
+def test_menu_header_shows_hosters_reason(all_failed, opened, menu):
+    cli._playback_loop(Series("T", "t", "/t"), (1, _episodes(3), 0), _args(no_menu=False))
+    assert "All hosters failed to return a playable stream." in menu[0].replace("\n", " ")
+
+
+def test_menu_header_only_for_the_failed_episode(opened, menu, monkeypatch):
+    # Episode 1 fails (no stream), episode 2 plays: only the first menu has a header.
+    streams = iter([None, object()])
+    monkeypatch.setattr(episode_mod, "list_hosters", lambda _ep: ["hoster"])
+    monkeypatch.setattr(cli, "_choose_language", lambda *_a: None)
+    monkeypatch.setattr(resolve_mod, "resolve_stream", lambda *_a, **_kw: (next(streams), None))
+    monkeypatch.setattr(cli, "play_stream", lambda *_a: 0)
+    cli._playback_loop(Series("T", "t", "/t"), (1, _episodes(3), 0), _args(no_menu=False))
+    assert "All hosters failed" in menu[0]
+    assert menu[1] == ""
+
+
+def test_menu_header_wraps_to_terminal_width(monkeypatch):
+    monkeypatch.setattr(cli.shutil, "get_terminal_size", lambda: os.terminal_size((40, 24)))
+    url = "https://aniworld.to/anime/stream/some-very-long-series-name/staffel-1/episode-1"
+    header = cli._menu_header(["Watch the episode in a browser: " + url])
+    assert header.split("\n") == ["Watch the episode in a browser:", url]

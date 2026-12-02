@@ -53,7 +53,7 @@ def _episodes(n: int) -> list[Episode]:
 
 def test_post_playback_menu_hides_next_and_previous_at_season_ends(monkeypatch):
     offered = []
-    monkeypatch.setattr(cli, "_select", lambda _m, choices: offered.append([v for _, v in choices]))
+    monkeypatch.setattr(cli, "_select", lambda _m, choices, **_kw: offered.append([v for _, v in choices]))
     series, ep = Series("T", "t", "/t"), _episodes(1)[0]
     cli.post_playback_menu(series, ep, has_next=False, has_previous=False)
     cli.post_playback_menu(series, ep)

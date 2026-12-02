@@ -29,6 +29,10 @@ Choice = tuple[str, object]
 # of the current episode within that list.
 Nav = tuple[int, list[Episode], int]
 
+# Error lines printed since the playback loop last cleared it. The fzf menu
+# after a failed episode covers the terminal, so it repeats them as its header.
+_errors: list[str] = []
+
 
 def _styled(text: str, style: str, stream) -> str:
     """ani-cli style line (clear line, colour); plain text when not on a terminal."""
@@ -48,9 +52,10 @@ def warn(message: str) -> None:
 def error(message: str) -> None:
     """Error line, same look as ani-cli's ``die`` (without exiting)."""
     print(_styled(message, "1;31", sys.stderr), file=sys.stderr, flush=True)
+    _errors.append(message)
 
 
-def _select(message: str, choices: list[Choice]) -> object | None:
+def _select(message: str, choices: list[Choice], header: str = "") -> object | None:
     """fzf menu like ani-cli; a lone choice is taken directly, Esc/Ctrl-C give None."""
     if not choices:
         return None
@@ -65,6 +70,7 @@ def _select(message: str, choices: list[Choice]) -> object | None:
             prompt=f"{message} ",
             sort=True,
             cycle=True,
+            header=header,
             executable=_FZF,
             __extra__=["--reverse", "--delimiter=\t", "--with-nth=2.."],
         )
@@ -377,6 +383,7 @@ def _playback_loop(series: Series, nav: Nav, args: argparse.Namespace) -> int:
         if tty:
             print("\0337", end="", flush=True)
         info(i18n.t("now_playing", _playing_label(episode)))
+        _errors.clear()
         rc, preferred_lang = resolve_and_play(episode, args, preferred_lang, series)
         if tty and rc == 0 and not args.debug:
             print("\0338\033[J", end="", flush=True)
@@ -408,7 +415,11 @@ def _playback_loop(series: Series, nav: Nav, args: argparse.Namespace) -> int:
             return rc
 
         action = post_playback_menu(
-            series, episode, has_next=index + 1 < len(episodes), has_previous=index > 0
+            series,
+            episode,
+            has_next=index + 1 < len(episodes),
+            has_previous=index > 0,
+            header=_menu_header(_errors) if rc != 0 else "",
         )
         if action in (None, "quit"):
             info(i18n.t("goodbye"))
@@ -506,8 +517,24 @@ def login_hint(captcha: bool = True) -> None:
         error(i18n.t("token_expired", auth.mask_token(token)))
 
 
+def _menu_header(messages: list[str]) -> str:
+    """Error lines wrapped to the terminal width, since fzf cuts long header lines."""
+    import textwrap
+
+    width = max(shutil.get_terminal_size().columns - 2, 20)
+    return "\n".join(
+        line
+        for message in messages
+        for line in textwrap.wrap(message, width, break_long_words=False, break_on_hyphens=False)
+    )
+
+
 def post_playback_menu(
-    series: Series, episode: Episode, has_next: bool = True, has_previous: bool = True
+    series: Series,
+    episode: Episode,
+    has_next: bool = True,
+    has_previous: bool = True,
+    header: str = "",
 ) -> str | None:
     """Shown after mpv exits, laid out like ani-cli's next/replay/previous menu.
 
@@ -521,7 +548,9 @@ def post_playback_menu(
     if has_previous:
         choices.append((i18n.t("previous_episode"), "previous"))
     choices += [(i18n.t("other_episode"), "other"), (i18n.t("quit"), "quit")]
-    return _select(i18n.t("what_next", _playing_label(episode), series.title), choices)  # type: ignore[return-value]
+    return _select(  # type: ignore[return-value]
+        i18n.t("what_next", _playing_label(episode), series.title), choices, header=header
+    )
 
 
 def play_stream(
