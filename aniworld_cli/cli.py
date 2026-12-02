@@ -16,7 +16,7 @@ from typing import cast
 
 from iterfzf import BUNDLED_EXECUTABLE, iterfzf
 
-from . import config, i18n, player
+from . import config, http, i18n, player
 from .models import Episode, Series, Stream
 
 # Wheels ship fzf inside iterfzf; source builds (e.g. Nix) rely on fzf from PATH.
@@ -450,7 +450,11 @@ def resolve_and_play(
     # Remember a concrete pick; keep the old one when resolution is automatic.
     next_lang = language or preferred_lang
 
-    stream, _hoster = resolve_mod.resolve_stream(hosters, language=language, report=info)
+    try:
+        stream, _hoster = resolve_mod.resolve_stream(hosters, language=language, report=info)
+    except http.CaptchaRequired:
+        open_in_browser(episode.url)
+        return 1, next_lang
     if stream is None:
         error(i18n.t("all_hosters_failed"))
         return 1, next_lang
@@ -462,6 +466,22 @@ def resolve_and_play(
 
     title = f"{series.title} – {episode.label}" if series else episode.label
     return play_stream(stream, args.player, title, args), next_lang
+
+
+def open_in_browser(url: str) -> None:
+    """Hand a captcha-gated episode to the default browser, or print its URL.
+
+    The captcha is never automated: the user solves it and watches there.
+    ``webbrowser.open`` returns False when no browser is usable (SSH, headless),
+    and then only the URL is printed.
+    """
+    import webbrowser
+
+    try:
+        opened = webbrowser.open(url)
+    except webbrowser.Error:
+        opened = False
+    error(i18n.t("captcha_browser_opened" if opened else "captcha_browser_url", url))
 
 
 def post_playback_menu(

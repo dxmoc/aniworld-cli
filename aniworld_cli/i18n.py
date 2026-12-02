@@ -88,6 +88,14 @@ STRINGS: dict[str, str] = {
         "aniworld.to asked for a Cloudflare captcha before handing out this stream. "
         "Wait a few minutes and retry, or reconnect your VPN to a different server."
     ),
+    "captcha_browser_opened": (
+        "aniworld.to asked for a Cloudflare captcha before handing out this stream. "
+        "Opened the episode in your browser: {}"
+    ),
+    "captcha_browser_url": (
+        "aniworld.to asked for a Cloudflare captcha before handing out this stream. "
+        "Watch the episode in a browser: {}"
+    ),
     # Update check
     "update_available": "Update available: {} (installed {}). Run: {}",
     # Debug
