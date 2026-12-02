@@ -97,12 +97,18 @@ def _login() -> int:
     if problem:
         print(i18n.t(problem))
         return 1
+    masked = auth.mask_token(token)
+    print(i18n.t("login_checking"), flush=True)
+    verified = auth.check_token(token)
+    if verified is False:
+        print(i18n.t("login_rejected", masked))
+        return 1
     try:
         path = auth.save_token(token)
     except OSError as exc:
         print(i18n.t("login_save_failed", auth.token_file(), exc.strerror or exc))
         return 1
-    print(i18n.t("login_saved", path))
+    print(i18n.t("login_saved" if verified else "login_unverified", masked, path))
     return 0
 
 
@@ -111,7 +117,11 @@ def _logout() -> int:
 
     from . import auth
 
-    print(i18n.t("logout_done" if auth.delete_token() else "logout_none"))
+    saved = auth.saved_token() or ""
+    if auth.delete_token():
+        print(i18n.t("logout_done", auth.mask_token(saved)))
+    else:
+        print(i18n.t("logout_none"))
     if os.environ.get("ANIWORLD_TOKEN", "").strip():
         print(i18n.t("logout_env_set"))
     return 0

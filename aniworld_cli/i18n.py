@@ -106,7 +106,7 @@ STRINGS: dict[str, str] = {
     # Login (the user's own remember_token cookie)
     "login_hint": "Log in to avoid this: aniworld-cli --login",
     "token_expired": (
-        "You are logged in, but the captcha still came: your login token has "
+        "You are logged in (token {}), but the captcha still came: your login token has "
         "probably expired. Run aniworld-cli --login again."
     ),
     "login_steps": (
@@ -119,14 +119,23 @@ STRINGS: dict[str, str] = {
         "https://github.com/dxmoc/aniworld-cli#log-in-fixes-the-captcha"
     ),
     "login_prompt": "Paste the remember_token value (input is hidden): ",
-    "login_saved": "Logged in. Token saved to {}",
+    "login_checking": "Checking the token with aniworld.to...",
+    "login_saved": "Logged in. Token {} verified and saved to {}",
+    "login_rejected": (
+        "aniworld.to rejected token {}: the value is wrong, expired, or was revoked by "
+        '"log out everywhere". Nothing saved. Copy remember_token from your browser again.'
+    ),
+    "login_unverified": (
+        "Could not verify the token with aniworld.to right now (site not reachable or "
+        "blocked). Token {} saved to {} anyway."
+    ),
     "login_empty": "No token entered, nothing saved.",
     "login_invalid": (
         "That does not look like a remember_token value (it contains spaces), nothing saved. "
         "Copy only the Value field of the cookie."
     ),
     "login_save_failed": "Could not save the token to {}: {}",
-    "logout_done": "Logged out. Token deleted.",
+    "logout_done": "Logged out. Deleted token {}",
     "logout_none": "No saved token found.",
     "logout_env_set": "ANIWORLD_TOKEN is still set in your environment and will be used.",
     # Update check

@@ -499,10 +499,11 @@ def login_hint(captcha: bool = True) -> None:
     """Point at --login, or say the token expired when a token did not help."""
     from . import auth
 
-    if auth.load_token() is None:
+    token = auth.load_token()
+    if token is None:
         error(i18n.t("login_hint"))
     elif captcha:
-        error(i18n.t("token_expired"))
+        error(i18n.t("token_expired", auth.mask_token(token)))
 
 
 def post_playback_menu(

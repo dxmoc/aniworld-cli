@@ -13,6 +13,42 @@ from aniworld_cli import __main__ as main_mod
 from aniworld_cli import auth, cli, config, http
 
 TOKEN = "s3cr3t-remember-token-value"
+REAL_NEW_SESSION = http.new_session
+
+
+LOGGED_IN_HTML = '<a href="/account">Account</a><form action="/logout" method="post">Abmelden</form>'
+ANON_HTML = '<a href="https://aniworld.to/login">Login</a>'
+
+
+class FakeSite:
+    """Stands in for the fresh session ``check_token`` builds: no network.
+
+    Records the Cookie header each request would carry (prepared by a real
+    ``requests.Session``) and answers with ``html`` or raises ``error``.
+    """
+
+    def __init__(self):
+        self.html = LOGGED_IN_HTML
+        self.status = 200
+        self.error: Exception | None = None
+        self.cookies_sent: list[str] = []
+
+    def new_session(self):
+        site = self
+
+        class _Session(requests.Session):
+            def get(self, url, **_kwargs):
+                prepared = self.prepare_request(requests.Request("GET", url))
+                site.cookies_sent.append(prepared.headers.get("Cookie", ""))
+                if site.error is not None:
+                    raise site.error
+                resp = requests.Response()
+                resp.status_code = site.status
+                resp.url = url
+                resp._content = site.html.encode()
+                return resp
+
+        return _Session()
 
 
 @pytest.fixture(autouse=True)
@@ -22,7 +58,15 @@ def _isolate(tmp_path, monkeypatch):
     monkeypatch.setenv("DISPLAY", ":0")
     monkeypatch.setattr(webbrowser, "open", lambda _url: True)
     monkeypatch.setattr(http, "_session", None)
+    monkeypatch.setattr(http, "_throttle", lambda: None)
     return tmp_path
+
+
+@pytest.fixture(autouse=True)
+def site(monkeypatch):
+    fake = FakeSite()
+    monkeypatch.setattr(http, "new_session", fake.new_session)
+    return fake
 
 
 def test_save_load_delete(tmp_path):
@@ -90,6 +134,7 @@ def test_expired_hint_with_token(capsys):
     cli.open_in_browser("https://aniworld.to/x", reason="captcha")
     err = capsys.readouterr().err
     assert "token has probably expired" in err
+    assert "(token ********************value)" in err
     assert "--login again" in err
     assert TOKEN not in err
 
@@ -122,7 +167,9 @@ def test_login_empty_input_saves_nothing(monkeypatch, tmp_path):
 def test_logout(capsys, tmp_path):
     auth.save_token(TOKEN)
     assert main_mod.main(["--logout"]) == 0
-    assert "Logged out" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "Logged out. Deleted token ********************value" in out
+    assert TOKEN not in out
     assert not (tmp_path / "token").exists()
     assert main_mod.main(["--logout"]) == 0
     assert "No saved token" in capsys.readouterr().out
@@ -342,3 +389,134 @@ def test_save_and_load_in_default_location(platform_env):
     assert path.is_relative_to(home)
     assert path.read_text(encoding="utf-8") == TOKEN
     assert auth.load_token() == TOKEN
+
+
+# --- Verifying the token before saving ------------------------------------------
+
+
+def _login(monkeypatch, capsys, raw=TOKEN):
+    monkeypatch.setattr("getpass.getpass", lambda p="": raw)
+    code = main_mod.main(["--login"])
+    out = capsys.readouterr()
+    return code, out.out + out.err
+
+
+def test_login_verified_token_is_saved(monkeypatch, capsys, tmp_path):
+    code, out = _login(monkeypatch, capsys)
+    assert code == 0
+    assert "Checking the token with aniworld.to..." in out
+    assert f"Logged in. Token ********************value verified and saved to {tmp_path / 'token'}" in out
+    assert auth.load_token() == TOKEN
+    assert TOKEN not in out
+
+
+def test_login_rejected_token_is_not_saved(monkeypatch, capsys, site, tmp_path):
+    site.html = ANON_HTML
+    code, out = _login(monkeypatch, capsys)
+    assert code == 1
+    assert "aniworld.to rejected token ********************value" in out
+    assert '"log out everywhere"' in out and "Nothing saved" in out
+    assert "Copy remember_token from your browser again." in out
+    assert not (tmp_path / "token").exists()
+    assert TOKEN not in out
+
+
+def test_login_rejected_keeps_old_token(monkeypatch, capsys, site):
+    auth.save_token("old-good-token")
+    site.html = ANON_HTML
+    assert _login(monkeypatch, capsys)[0] == 1
+    assert auth.saved_token() == "old-good-token"
+
+
+@pytest.mark.parametrize(
+    "setup",
+    [
+        lambda s: setattr(s, "error", requests.ConnectionError("down")),
+        lambda s: setattr(s, "error", requests.Timeout("slow")),
+        lambda s: setattr(s, "error", http.Blocked("https://aniworld.to", 403, "Cloudflare")),
+        lambda s: setattr(s, "status", 500),
+        lambda s: setattr(s, "html", "<html>Turnstile</html>"),
+    ],
+    ids=["unreachable", "timeout", "blocked", "server-error", "unclear-page"],
+)
+def test_login_unverifiable_saves_with_warning(monkeypatch, capsys, site, tmp_path, setup):
+    setup(site)
+    code, out = _login(monkeypatch, capsys)
+    assert code == 0
+    assert "Could not verify the token with aniworld.to right now" in out
+    assert f"Token ********************value saved to {tmp_path / 'token'} anyway." in out
+    assert auth.load_token() == TOKEN
+    assert TOKEN not in out
+
+
+def test_check_sends_only_the_entered_token(monkeypatch, site):
+    auth.save_token("saved-token-aaaaa")
+    monkeypatch.setenv("ANIWORLD_TOKEN", "env-token-bbbbb")
+    http.get_session()  # the shared session now carries the env token
+    assert auth.check_token(TOKEN) is True
+    assert site.cookies_sent == [f"remember_token={TOKEN}"]
+
+
+def test_check_uses_fresh_session_not_shared(monkeypatch, site):
+    monkeypatch.setattr(http, "get_session", lambda: pytest.fail("shared session used"))
+    assert auth.check_token(TOKEN) is True
+
+
+def test_new_session_has_helpers_but_no_cookie():
+    """The real session check_token builds: UA and retries, no saved token."""
+    auth.save_token(TOKEN)
+    s = REAL_NEW_SESSION()
+    assert list(s.cookies) == []
+    assert s.headers["User-Agent"] == config.USER_AGENT
+    assert s.get_adapter("https://aniworld.to").max_retries.total == config.MAX_RETRIES
+
+
+@pytest.mark.parametrize(
+    ("html", "expected"),
+    [
+        (LOGGED_IN_HTML, True),
+        ('<a href="https://aniworld.to/logout">Logout</a>', True),
+        (ANON_HTML, False),
+        ("<a href='/login?redirect=/'>Login</a>", False),
+        ("<html>nothing here</html>", None),
+        ('<a href="/login">Login</a> <span>logout</span>', None),
+    ],
+)
+def test_is_logged_in(html, expected):
+    assert auth.is_logged_in(html) is expected
+
+
+# --- Masking ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("token", "shown"),
+    [
+        ("eyJpdiI6IkFiQyJ9n0%3D", "********************n0%3D"),
+        ("x" * 300 + "abcde", "********************abcde"),
+        ("abcdef", "********************bcdef"),
+        ("abcde", "********************"),
+        ("abc", "********************"),
+        ("a", "********************"),
+        ("", "********************"),
+    ],
+)
+def test_mask_token(token, shown):
+    assert auth.mask_token(token) == shown
+
+
+def test_full_token_never_printed(monkeypatch, capsys, site):
+    """Login (verified, rejected, unverified), the expired hint and logout."""
+    long_token = "eyJpdiI6IkFiQyJ9" * 10 + "n0%3D"
+    seen = []
+    for html in (LOGGED_IN_HTML, ANON_HTML, "<html></html>"):
+        site.html = html
+        seen.append(_login(monkeypatch, capsys, long_token)[1])
+    cli.open_in_browser("https://aniworld.to/x", reason="captcha")
+    main_mod.main(["--logout"])
+    out = capsys.readouterr()
+    seen.append(out.out + out.err)
+    text = "".join(seen)
+    assert long_token not in text
+    assert text.count("********************n0%3D") == 5
+    assert long_token[-6:] not in text

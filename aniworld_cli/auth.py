@@ -4,7 +4,8 @@ The site skips its Turnstile captcha on ``/r`` hoster links for logged-in
 users. The user copies the Laravel remember-me cookie from their own browser
 session (``aniworld-cli --login``); it is stored next to the watch state in a
 file named ``token`` (mode 0600 on POSIX) and sent as a cookie to the site
-only. ``ANIWORLD_TOKEN`` overrides the file. The token is never printed.
+only. ``ANIWORLD_TOKEN`` overrides the file. The token is never printed in full:
+messages show it masked by :func:`mask_token`.
 """
 
 from __future__ import annotations
@@ -12,10 +13,22 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
+from urllib.parse import urlparse
 
-from . import state
+import requests
+
+from . import config, http, state
 
 COOKIE_NAME = "remember_token"
+
+# Shown token: a fixed run of asterisks, then at most the last 5 characters.
+_MASK = "*" * 20
+_SHOWN_CHARS = 5
+
+# Logged-in pages link (or post) to /logout; anonymous ones link to /login and
+# never mention logout.
+_LOGOUT_LINK = re.compile(r"/logout\b", re.IGNORECASE)
+_LOGIN_LINK = re.compile(r"""href\s*=\s*["'][^"']*/login\b""", re.IGNORECASE)
 
 
 _PREFIX = re.compile(r"^remember_token\s*[=:]\s*", re.IGNORECASE)
@@ -51,6 +64,45 @@ def validate_token(token: str) -> str | None:
     return None
 
 
+def mask_token(token: str) -> str:
+    """Show only the last 5 characters; a token that short is not shown at all."""
+    if len(token) <= _SHOWN_CHARS:
+        return _MASK
+    return _MASK + token[-_SHOWN_CHARS:]
+
+
+def is_logged_in(html: str) -> bool | None:
+    """True for a logged-in page, False for an anonymous one, None if unclear."""
+    if _LOGOUT_LINK.search(html):
+        return True
+    if _LOGIN_LINK.search(html) and "logout" not in html.lower():
+        return False
+    return None
+
+
+def check_token(token: str) -> bool | None:
+    """Ask the site whether ``token`` logs in.
+
+    Fetches the home page with a fresh session that carries only ``token``, so a
+    saved token or ``ANIWORLD_TOKEN`` cannot make a bad one look valid. Returns
+    True (logged in), False (rejected) or None (site unreachable, blocked, or an
+    unexpected page: could not tell).
+    """
+    session = http.new_session()
+    host = urlparse(config.BASE_URL).hostname
+    if host:
+        session.cookies.set(COOKIE_NAME, token, domain=host, path="/")
+    try:
+        resp = http.get(config.BASE_URL, session=session)
+    except (requests.RequestException, http.Blocked):
+        return None
+    finally:
+        session.close()
+    if resp.status_code != 200:
+        return None
+    return is_logged_in(resp.text)
+
+
 def token_file() -> Path:
     return state._state_dir() / "token"
 
@@ -60,6 +112,11 @@ def load_token() -> str | None:
     env = normalize_token(os.environ.get("ANIWORLD_TOKEN", ""))
     if env:
         return env
+    return saved_token()
+
+
+def saved_token() -> str | None:
+    """Return the token from the token file only, or None."""
     try:
         token = normalize_token(token_file().read_text(encoding="utf-8"))
     except OSError:
