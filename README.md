@@ -181,7 +181,7 @@ on Windows and `~/.config/aniworld-cli` (or `$XDG_CONFIG_HOME`) elsewhere.
 | `fzf not found!` | Only happens when installed from source without the bundled fzf. Install fzf or use the release wheel. |
 | `No hoster returned a playable stream!` | The hosters are down for this episode. Try again later or pick another language with `--lang`. |
 | `The site did not return data (HTTP ...)` | Your IP is blocked by the site's bot protection. On a VPN, reconnect to a different server. |
-| `aniworld.to asked for a Cloudflare captcha` | Wait a few minutes and retry, or reconnect your VPN to a different server. |
+| `aniworld.to asked for a Cloudflare captcha` | The site now gates its hoster links behind a Cloudflare Turnstile check that only a real browser can pass; aniworld-cli does not solve it. The episode page is opened in your default browser so you can watch there (in `--auto` mode once, then auto mode stops). Without a usable browser (SSH, headless) only the URL is printed: open it on a machine with a browser. |
 | `The site is behind a Cloudflare challenge` | The site is blocking automated access. An external [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) service can help (not included). |
 | Garbled characters on Windows | UTF-8 is forced automatically; on old consoles `chcp 65001` helps. |
 | No mpv window in WSL | WSL needs a GUI backend (WSLg on Windows 11). `--debug` still resolves the URL. |
