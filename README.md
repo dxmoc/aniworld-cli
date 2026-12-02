@@ -206,8 +206,9 @@ sent only to aniworld.to; it is never printed, not even with `--debug`.
 expired: log in again.
 
 The token gives access to your aniworld.to account: treat it like a password and
-do not share it. In our tests neither logging out nor changing the password
-invalidated it, so a leaked token stays usable.
+do not share it. Logging out or changing the password does not invalidate it;
+the site's "log out everywhere" option does (tested). Run `aniworld-cli --login`
+again afterwards.
 
 ## Troubleshooting
 
