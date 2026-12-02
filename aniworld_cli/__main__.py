@@ -88,15 +88,21 @@ def _login() -> int:
     host = urlparse(config.BASE_URL).hostname or config.BASE_URL
     print(i18n.t("login_steps", config.BASE_URL, host), flush=True)
     try:
-        token = getpass.getpass(i18n.t("login_prompt")).strip()
+        token = auth.normalize_token(getpass.getpass(i18n.t("login_prompt")))
     except (KeyboardInterrupt, EOFError):
         print()
         print(i18n.t("aborted"))
         return 130
-    if not token:
-        print(i18n.t("login_empty"))
+    problem = auth.validate_token(token)
+    if problem:
+        print(i18n.t(problem))
         return 1
-    print(i18n.t("login_saved", auth.save_token(token)))
+    try:
+        path = auth.save_token(token)
+    except OSError as exc:
+        print(i18n.t("login_save_failed", auth.token_file(), exc.strerror or exc))
+        return 1
+    print(i18n.t("login_saved", path))
     return 0
 
 

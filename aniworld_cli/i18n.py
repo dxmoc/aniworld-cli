@@ -111,13 +111,21 @@ STRINGS: dict[str, str] = {
     ),
     "login_steps": (
         "Logged-in users get no captcha. To log in, copy your session cookie from your browser:\n"
-        "  1. Log in at {} in your browser.\n"
-        "  2. Press F12 and open Application (Chrome, Edge) or Storage (Firefox) > Cookies > {}.\n"
-        "  3. Copy the Value of the cookie named remember_token."
+        "  1. Log in at {0} in your browser.\n"
+        "  2. Press F12 and open Application (Anwendung) > Cookies > {1} (Chrome, Edge)\n"
+        "     or Storage (Web-Speicher) > Cookies > {1} (Firefox).\n"
+        "  3. Copy the Value (Wert) of the cookie named remember_token.\n"
+        "Other browsers (Brave, Opera, Safari): "
+        "https://github.com/dxmoc/aniworld-cli#log-in-fixes-the-captcha"
     ),
     "login_prompt": "Paste the remember_token value (input is hidden): ",
     "login_saved": "Logged in. Token saved to {}",
     "login_empty": "No token entered, nothing saved.",
+    "login_invalid": (
+        "That does not look like a remember_token value (it contains spaces), nothing saved. "
+        "Copy only the Value field of the cookie."
+    ),
+    "login_save_failed": "Could not save the token to {}: {}",
     "logout_done": "Logged out. Token deleted.",
     "logout_none": "No saved token found.",
     "logout_env_set": "ANIWORLD_TOKEN is still set in your environment and will be used.",
