@@ -29,24 +29,44 @@ def test_notice_only_for_newer_release(monkeypatch):
     assert update.update_notice("0.0.0.dev0") is None
 
 
-def test_github_is_asked_once_a_day(monkeypatch):
-    calls = []
-    monkeypatch.setattr(update, "_fetch_latest", lambda: calls.append(1) or "v1.0.0")
-    assert update.latest_version(now=1000.0) == "v1.0.0"
-    assert update.latest_version(now=1000.0 + 3600) == "v1.0.0"
-    assert len(calls) == 1
-    update.latest_version(now=1000.0 + update.CHECK_EVERY + 1)
-    assert len(calls) == 2
+def _write_cache(tmp_path, latest):
+    (tmp_path / "update-check.json").write_text(
+        update.json.dumps({"checked": update.time.time(), "latest": latest}), encoding="utf-8"
+    )
 
 
-def test_network_errors_are_silent_and_cached(monkeypatch):
-    def boom():
-        raise update.requests.ConnectionError("offline")
+def test_fresh_release_beats_recent_cache(tmp_path, monkeypatch):
+    _write_cache(tmp_path, "v0.3.0")
+    monkeypatch.setattr(update, "_fetch_latest", lambda: "v0.3.2")
+    assert "0.3.2" in update.update_notice("0.3.1")
+    assert update._cached_latest() == "v0.3.2"
 
-    monkeypatch.setattr(update, "_fetch_latest", boom)
-    assert update.update_notice("0.2.3") is None
-    monkeypatch.setattr(update, "_fetch_latest", lambda: pytest.fail("asked again"))
-    assert update.update_notice("0.2.3") is None  # failure cached for the day
+
+@pytest.mark.parametrize("fails", ["raise", "none"])
+def test_github_failure_falls_back_to_cache(tmp_path, monkeypatch, fails):
+    def fetch():
+        if fails == "raise":
+            raise update.requests.ConnectionError("offline")
+        # "none": _fetch_latest's answer to a non-200 such as a 403 rate limit
+
+    monkeypatch.setattr(update, "_fetch_latest", fetch)
+    assert update.update_notice("0.2.3") is None  # no cache yet: silent
+    _write_cache(tmp_path, "v1.0.0")
+    assert "1.0.0" in update.update_notice("0.2.3")
+    assert update._cached_latest() == "v1.0.0"  # failure does not overwrite the cache
+
+
+def test_startup_waits_at_most_the_timeout(tmp_path, monkeypatch):
+    _write_cache(tmp_path, "v1.0.0")
+    release = update.threading.Event()
+    monkeypatch.setattr(update, "TIMEOUT", 0.2)
+    monkeypatch.setattr(update, "_fetch_latest", lambda: release.wait(5) and "v2.0.0")
+    start = update.time.monotonic()
+    notice = update.update_notice("0.2.3")
+    elapsed = update.time.monotonic() - start
+    release.set()
+    assert elapsed < 1.0
+    assert "1.0.0" in notice  # slow GitHub: last known value
 
 
 def test_upgrade_command_matches_install(monkeypatch):
@@ -76,5 +96,5 @@ def test_odd_release_json_is_silent(monkeypatch, payload):
 
 def test_odd_cache_entry_is_silent(tmp_path, monkeypatch):
     (tmp_path / "update-check.json").write_text('{"checked": 1000.0, "latest": 5}', encoding="utf-8")
-    monkeypatch.setattr(update, "_fetch_latest", lambda: pytest.fail("cache ignored"))
-    assert update.latest_version(now=1001.0) is None
+    monkeypatch.setattr(update, "_fetch_latest", lambda: None)
+    assert update.latest_version() is None

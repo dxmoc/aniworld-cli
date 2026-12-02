@@ -36,9 +36,10 @@
   mpv starts, so a hoster that hands out dead (403) segments is skipped instead
   of stalling the player.
 - **mpv only**: streaming, no downloads. mpv shows `Series – S01E03 – Episode title` as the title.
-- **Update hint**: once a day it checks GitHub for a newer release and prints
+- **Update hint**: on every start it checks GitHub for a newer release and prints
   the upgrade command (the install script you used, otherwise pipx or pip).
-  Offline or rate-limited, it stays quiet. It is skipped when the output is not
+  The check waits at most 1.5 seconds; when GitHub is slow, offline or
+  rate-limited it quietly uses the last known release. It is skipped when the output is not
   a terminal and for Nix installs.
 
 ## Install

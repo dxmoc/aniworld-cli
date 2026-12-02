@@ -1,15 +1,18 @@
 """Tell the user when a newer release is out on GitHub.
 
-Asks the GitHub API at most once a day and caches the answer next to the watch
-state, so every other start costs nothing. Any failure (offline, rate limit,
-odd response) is silent: an update hint is never worth breaking a start for.
+Asks the GitHub API on every start, in a background thread that startup waits
+for at most TIMEOUT seconds. The last answer is cached next to the watch state
+and used when GitHub is slow, unreachable or rate-limited. Any failure is
+silent: an update hint is never worth breaking a start for.
 """
 
 from __future__ import annotations
 
 import json
 import sys
+import threading
 import time
+from pathlib import Path
 
 import requests
 
@@ -18,8 +21,7 @@ from .state import _state_dir
 
 RAW_URL = "https://raw.githubusercontent.com/dxmoc/aniworld-cli/main"
 LATEST_URL = "https://api.github.com/repos/dxmoc/aniworld-cli/releases/latest"
-CHECK_EVERY = 24 * 60 * 60  # seconds
-TIMEOUT = 2.0
+TIMEOUT = 1.5  # seconds; also the longest startup waits for the answer
 
 
 def parse_version(text: str) -> tuple[int, ...] | None:
@@ -40,27 +42,43 @@ def _fetch_latest() -> str | None:
     return tag if isinstance(tag, str) else None
 
 
-def latest_version(now: float | None = None) -> str | None:
-    """Newest release tag, from the daily cache or from GitHub."""
-    now = time.time() if now is None else now
-    cache = _state_dir() / "update-check.json"
+def _cache_path() -> Path:
+    return _state_dir() / "update-check.json"
+
+
+def _cached_latest() -> str | None:
+    """Last release tag GitHub reported, or None."""
     try:
-        cached = json.loads(cache.read_text(encoding="utf-8"))
-        if now - float(cached["checked"]) < CHECK_EVERY:
-            latest = cached.get("latest")
-            return latest if isinstance(latest, str) else None
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
+        latest = json.loads(_cache_path().read_text(encoding="utf-8")).get("latest")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return latest if isinstance(latest, str) else None
+
+
+def latest_version() -> str | None:
+    """Newest release tag from GitHub, or the cached one if GitHub fails."""
     try:
         latest = _fetch_latest()
     except Exception:  # noqa: BLE001 - odd responses must not break a start
         latest = None
+    if latest is None:
+        return _cached_latest()
     try:
+        cache = _cache_path()
         cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps({"checked": now, "latest": latest}), encoding="utf-8")
+        cache.write_text(json.dumps({"checked": time.time(), "latest": latest}), encoding="utf-8")
     except OSError:
         pass
     return latest
+
+
+def _latest_within_timeout() -> str | None:
+    """latest_version(), but give up after TIMEOUT and use the cache instead."""
+    result: list[str | None] = []
+    thread = threading.Thread(target=lambda: result.append(latest_version()), daemon=True)
+    thread.start()
+    thread.join(TIMEOUT)
+    return result[0] if result else _cached_latest()
 
 
 def _upgrade_command(tag: str) -> str:
@@ -86,7 +104,7 @@ def update_notice(current: str = __version__) -> str | None:
     # Dev checkouts have no real version; Nix installs update through Nix.
     if mine is None or sys.prefix.startswith("/nix/store"):
         return None
-    latest = latest_version()
+    latest = _latest_within_timeout()
     theirs = parse_version(latest) if latest else None
     if theirs is None or theirs <= mine:
         return None
