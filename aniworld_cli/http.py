@@ -61,27 +61,33 @@ _session: requests.Session | None = None
 _last_request_at = 0.0
 
 
+def new_session() -> requests.Session:
+    """Build a session with UA and retries but no cookies (not the shared one)."""
+    s = requests.Session()
+    s.headers.update(
+        {
+            "User-Agent": config.USER_AGENT,
+            "Accept-Language": "de-DE,de;q=0.9,en;q=0.6",
+        }
+    )
+    retry = Retry(
+        total=config.MAX_RETRIES,
+        backoff_factor=config.BACKOFF_FACTOR,
+        status_forcelist=(429, 500, 502, 503, 504),
+        allowed_methods=frozenset(["GET", "POST"]),
+        raise_on_status=False,
+    )
+    adapter = HTTPAdapter(max_retries=retry)
+    s.mount("https://", adapter)
+    s.mount("http://", adapter)
+    return s
+
+
 def get_session() -> requests.Session:
     """Return the process-wide session, creating it on first use."""
     global _session
     if _session is None:
-        s = requests.Session()
-        s.headers.update(
-            {
-                "User-Agent": config.USER_AGENT,
-                "Accept-Language": "de-DE,de;q=0.9,en;q=0.6",
-            }
-        )
-        retry = Retry(
-            total=config.MAX_RETRIES,
-            backoff_factor=config.BACKOFF_FACTOR,
-            status_forcelist=(429, 500, 502, 503, 504),
-            allowed_methods=frozenset(["GET", "POST"]),
-            raise_on_status=False,
-        )
-        adapter = HTTPAdapter(max_retries=retry)
-        s.mount("https://", adapter)
-        s.mount("http://", adapter)
+        s = new_session()
         _set_login_cookie(s)
         _session = s
     return _session
@@ -136,11 +142,11 @@ def _check_block(resp: requests.Response, url: str) -> None:
         raise Blocked(url, resp.status_code, protection)
 
 
-def get(url: str, **kwargs: object) -> requests.Response:
-    """GET with throttle, shared session, and block detection."""
+def get(url: str, session: requests.Session | None = None, **kwargs: object) -> requests.Response:
+    """GET with throttle, block detection, and the shared session unless one is given."""
     _throttle()
     kwargs.setdefault("timeout", config.TIMEOUT)
-    resp = get_session().get(url, **kwargs)  # type: ignore[arg-type]
+    resp = (session or get_session()).get(url, **kwargs)  # type: ignore[arg-type]
     _check_block(resp, url)
     return resp
 
