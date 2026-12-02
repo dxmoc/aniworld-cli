@@ -124,7 +124,7 @@ def test_cookie_not_sent_to_other_hosts():
     assert "Cookie" not in other.headers
 
 
-@pytest.mark.parametrize("reason", ["captcha", "hosters"])
+@pytest.mark.parametrize("reason", ["captcha", "hosters", "no_hosters"])
 def test_hint_without_token(reason, capsys):
     cli.open_in_browser("https://aniworld.to/x", reason=reason)
     err = capsys.readouterr().err
@@ -142,9 +142,10 @@ def test_expired_hint_with_token(capsys):
     assert TOKEN not in err
 
 
-def test_hosters_failure_with_token_has_no_login_hint(capsys):
+@pytest.mark.parametrize("reason", ["hosters", "no_hosters"])
+def test_hosters_failure_with_token_has_no_login_hint(reason, capsys):
     auth.save_token(TOKEN)
-    cli.open_in_browser("https://aniworld.to/x", reason="hosters")
+    cli.open_in_browser("https://aniworld.to/x", reason=reason)
     err = capsys.readouterr().err
     assert "--login" not in err
 

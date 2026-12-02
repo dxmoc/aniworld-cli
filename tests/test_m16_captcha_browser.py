@@ -151,6 +151,43 @@ def test_all_hosters_failed_auto_mode_opens_once(all_failed, opened, monkeypatch
 
 
 @pytest.fixture
+def no_hosters(monkeypatch):
+    """Every episode has no matching hoster at all (e.g. none for the language)."""
+    monkeypatch.setattr(episode_mod, "list_hosters", lambda _ep: [])
+
+
+def test_no_hosters_opens_episode_page(no_hosters, opened, capsys):
+    rc, _lang = cli.resolve_and_play(_episodes(2)[1], _args())
+    assert rc == 1
+    assert opened == [URL.format(2)]
+    err = capsys.readouterr().err
+    assert "No matching hosters found!" in err
+    assert "Opened the episode in your browser: " + URL.format(2) in err
+    assert "captcha" not in err
+
+
+def test_no_hosters_headless_only_prints_url(no_hosters, opened, monkeypatch, capsys):
+    monkeypatch.setattr(cli.sys, "platform", "linux")
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    rc, _lang = cli.resolve_and_play(_episodes(1)[0], _args())
+    assert rc == 1
+    assert opened == []
+    err = capsys.readouterr().err
+    assert "Watch the episode in a browser: " + URL.format(1) in err
+    assert "Opened" not in err
+
+
+def test_no_hosters_auto_mode_opens_once(no_hosters, opened, monkeypatch):
+    recorded = []
+    monkeypatch.setattr("aniworld_cli.state.record", lambda *a: recorded.append(a))
+    args = _args(auto=True, no_menu=False)
+    assert cli._playback_loop(Series("T", "t", "/t"), (1, _episodes(3), 0), args) == 1
+    assert opened == [URL.format(1)]
+    assert recorded == []
+
+
+@pytest.fixture
 def menu(monkeypatch):
     """Fake fzf for the post-playback menu: records each header, then picks by label."""
     headers: list[str] = []
@@ -175,6 +212,13 @@ def test_menu_header_shows_captcha_reason(gated, opened, menu):
 def test_menu_header_shows_hosters_reason(all_failed, opened, menu):
     cli._playback_loop(Series("T", "t", "/t"), (1, _episodes(3), 0), _args(no_menu=False))
     assert "All hosters failed to return a playable stream." in menu[0].replace("\n", " ")
+
+
+def test_menu_header_shows_no_hosters_reason(no_hosters, opened, menu):
+    cli._playback_loop(Series("T", "t", "/t"), (1, _episodes(3), 0), _args(no_menu=False))
+    header = menu[0].replace("\n", " ")
+    assert "No matching hosters found!" in header
+    assert "Opened the episode in your browser: " + URL.format(1) in header
 
 
 def test_menu_header_only_for_the_failed_episode(opened, menu, monkeypatch):

@@ -31,7 +31,6 @@ STRINGS: dict[str, str] = {
     "lang_eng-sub": "Japanese with English subtitles",
     # Hoster / extraction
     "loading_hosters": "Loading hosters...",
-    "no_hosters": "No matching hosters found!",
     "resolving_hoster": "Resolving {}...",
     "extract_failed": "Could not resolve {}, trying the next hoster...",
     "stream_dead": "Stream from {} is not playable (e.g. 403), trying the next hoster...",
@@ -103,6 +102,10 @@ STRINGS: dict[str, str] = {
         "All hosters failed to return a playable stream. "
         "Watch the episode in a browser: {}"
     ),
+    "no_hosters_browser_opened": (
+        "No matching hosters found! Opened the episode in your browser: {}"
+    ),
+    "no_hosters_browser_url": "No matching hosters found! Watch the episode in a browser: {}",
     # Login (the user's own remember_token cookie)
     "login_hint": "Log in to avoid this: aniworld-cli --login",
     "token_expired": (

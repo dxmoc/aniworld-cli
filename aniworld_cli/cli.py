@@ -454,7 +454,7 @@ def resolve_and_play(
     info(i18n.t("loading_hosters"))
     hosters = episode_mod.list_hosters(episode)
     if not hosters:
-        error(i18n.t("no_hosters"))
+        open_in_browser(episode.url, reason="no_hosters")
         return 1, preferred_lang
 
     language = _choose_language(hosters, args, preferred_lang)
@@ -483,8 +483,8 @@ def open_in_browser(url: str, reason: str = "captcha") -> None:
     """Hand an unplayable episode to the default browser, or print its URL.
 
     ``reason`` picks the message: "captcha" (the site's gate, which is never
-    automated: the user solves it and watches there) or "hosters" (no hoster
-    returned a playable stream).
+    automated: the user solves it and watches there), "hosters" (no hoster
+    returned a playable stream) or "no_hosters" (no hoster matched at all).
     ``webbrowser.open`` returns False when no browser is usable (SSH, headless),
     and then only the URL is printed. On Linux without a display it is not
     called at all, since it would start a console browser (lynx, w3m) inside
