@@ -86,7 +86,7 @@ def _login() -> int:
     from . import auth, config
 
     host = urlparse(config.BASE_URL).hostname or config.BASE_URL
-    print(i18n.t("login_steps", config.BASE_URL, host))
+    print(i18n.t("login_steps", config.BASE_URL, host), flush=True)
     try:
         token = getpass.getpass(i18n.t("login_prompt")).strip()
     except (KeyboardInterrupt, EOFError):
