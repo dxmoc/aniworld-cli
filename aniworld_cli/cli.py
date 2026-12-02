@@ -473,14 +473,22 @@ def open_in_browser(url: str) -> None:
 
     The captcha is never automated: the user solves it and watches there.
     ``webbrowser.open`` returns False when no browser is usable (SSH, headless),
-    and then only the URL is printed.
+    and then only the URL is printed. On Linux without a display it is not
+    called at all, since it would start a console browser (lynx, w3m) inside
+    the terminal.
     """
+    import os
     import webbrowser
 
-    try:
-        opened = webbrowser.open(url)
-    except webbrowser.Error:
-        opened = False
+    has_display = not sys.platform.startswith("linux") or bool(
+        os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    )
+    opened = False
+    if has_display:
+        try:
+            opened = webbrowser.open(url)
+        except webbrowser.Error:
+            opened = False
     error(i18n.t("captcha_browser_opened" if opened else "captcha_browser_url", url))
 
 

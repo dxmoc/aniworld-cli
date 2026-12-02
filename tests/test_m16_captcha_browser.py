@@ -39,6 +39,12 @@ def gated(monkeypatch):
     monkeypatch.setattr(resolve_mod, "resolve_stream", raise_captcha)
 
 
+@pytest.fixture(autouse=True)
+def display(monkeypatch):
+    """Pretend a graphical session exists unless a test removes it."""
+    monkeypatch.setenv("DISPLAY", ":0")
+
+
 @pytest.fixture
 def opened(monkeypatch):
     urls: list[str] = []
@@ -85,3 +91,20 @@ def test_auto_mode_opens_browser_once_and_stops(gated, opened, monkeypatch):
     assert cli._playback_loop(Series("T", "t", "/t"), (1, _episodes(3), 0), args) == 1
     assert opened == [URL.format(1)]
     assert recorded == []
+
+
+def test_linux_without_display_skips_browser(gated, opened, monkeypatch, capsys):
+    monkeypatch.setattr(cli.sys, "platform", "linux")
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    cli.resolve_and_play(_episodes(1)[0], _args())
+    assert opened == []
+    assert "Watch the episode in a browser: " + URL.format(1) in capsys.readouterr().err
+
+
+def test_linux_wayland_counts_as_display(gated, opened, monkeypatch):
+    monkeypatch.setattr(cli.sys, "platform", "linux")
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    cli.resolve_and_play(_episodes(1)[0], _args())
+    assert opened == [URL.format(1)]
