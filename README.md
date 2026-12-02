@@ -200,8 +200,11 @@ account's login cookie; it does not solve or bypass the captcha.
 
 Then run `aniworld-cli --login` and paste it (the input is hidden). A pasted
 `remember_token=...;` line or surrounding quotes are cleaned up automatically.
-The token is saved as `token` next to `state.json` (readable only by you) and
-sent only to aniworld.to; it is never printed, not even with `--debug`.
+The token is checked against aniworld.to first: a rejected token is not saved;
+if the site cannot be reached, it is saved with a warning. It is saved as
+`token` next to `state.json` (readable only by you) and sent only to
+aniworld.to. Messages show only its last 5 characters, never more, not even
+with `--debug`.
 `aniworld-cli --logout` deletes it. If the captcha comes back, the token has
 expired: log in again.
 
