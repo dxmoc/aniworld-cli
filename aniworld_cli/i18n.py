@@ -123,7 +123,9 @@ STRINGS: dict[str, str] = {
     "login_saved": "Logged in. Token {} verified and saved to {}",
     "login_rejected": (
         "aniworld.to rejected token {}: the value is wrong, expired, or was revoked by "
-        '"log out everywhere". Nothing saved. Copy remember_token from your browser again.'
+        '"log out everywhere". Nothing saved. Copy remember_token from your browser again.\n'
+        "If your browser still shows you as logged in, log out there and log in again, "
+        "then copy remember_token again."
     ),
     "login_unverified": (
         "Could not verify the token with aniworld.to right now (site not reachable or "

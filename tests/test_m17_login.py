@@ -420,6 +420,10 @@ def test_login_rejected_token_is_not_saved(monkeypatch, capsys, site, tmp_path):
     assert "aniworld.to rejected token ********************value" in out
     assert '"log out everywhere"' in out and "Nothing saved" in out
     assert "Copy remember_token from your browser again." in out
+    assert (
+        "If your browser still shows you as logged in, log out there and log in again, "
+        "then copy remember_token again." in out
+    )
     assert not (tmp_path / "token").exists()
     assert TOKEN not in out
 
