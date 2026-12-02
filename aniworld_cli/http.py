@@ -48,6 +48,15 @@ class Blocked(Exception):
         return self.protection == "Cloudflare"
 
 
+class CaptchaRequired(Exception):
+    """The site's ``/r`` hoster link answered with its captcha hand-off page.
+
+    Since the 2026-12 redesign the link only resolves after a Cloudflare
+    Turnstile check in a real browser; without it every hoster fails, which
+    would otherwise read as "all hosters failed".
+    """
+
+
 _session: requests.Session | None = None
 _last_request_at = 0.0
 

@@ -14,7 +14,7 @@ wall of 403s. So we fetch one real segment; if it fails, we try the next hoster.
 from __future__ import annotations
 
 from typing import Callable, Optional
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 import requests
 
@@ -111,6 +111,14 @@ def stream_is_live(stream: Stream, session: requests.Session) -> bool:
         return False
 
 
+def captcha_gated(hoster: Hoster) -> bool:
+    """Whether the site's ``/r`` link for ``hoster`` hands off to its captcha page."""
+    if urlparse(hoster.redirect_url).path != "/r":
+        return False
+    resp = http.get(hoster.redirect_url, allow_redirects=False)
+    return "frameBridge" in resp.text
+
+
 def resolve_stream(
     hosters: list[Hoster],
     language: str | None = None,
@@ -126,10 +134,12 @@ def resolve_stream(
     """
     say = report or (lambda _msg: None)
     session = http.get_session()
-    for hoster in order_hosters(hosters, language):
+    candidates = [h for h in order_hosters(hosters, language) if dispatch(h.name)]
+    # Every /r link sits behind the same gate, so probing one is enough.
+    if candidates and captcha_gated(candidates[0]):
+        raise http.CaptchaRequired(candidates[0].redirect_url)
+    for hoster in candidates:
         extract = dispatch(hoster.name)
-        if extract is None:
-            continue
         say(i18n.t("resolving_hoster", hoster.name))
         stream = extract(hoster.redirect_url, session)
         if stream is None:

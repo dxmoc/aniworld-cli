@@ -93,7 +93,7 @@ def test_resolve_falls_back_to_next_hoster_when_first_is_dead(monkeypatch):
 
 
 def test_verify_false_accepts_first_without_checking(monkeypatch):
-    hosters = [Hoster(name="VOE", lang_key=1, lang="ger-dub", redirect_url="/r")]
+    hosters = [Hoster(name="VOE", lang_key=1, lang="ger-dub", redirect_url="/redirect/voe")]
     dead = Stream(url="voe-dead")
     monkeypatch.setattr(resolve, "dispatch", lambda _n: (lambda _u, _s: dead))
     monkeypatch.setattr(resolve.http, "get_session", lambda: object())

@@ -26,7 +26,7 @@ def test_parse_episodes_staffel_one():
     assert eps, "expected episodes for season 1"
     assert eps[0].number == 1
     assert eps[0].season == 1
-    assert eps[0].url.endswith("/anime/stream/naruto/staffel-1/episode-1")
+    assert eps[0].url.endswith("/anime/naruto/staffel-1/episode-1")
     # strictly increasing, no dupes
     nums = [e.number for e in eps]
     assert nums == sorted(set(nums))
@@ -37,7 +37,7 @@ def test_parse_episodes_films():
     eps = parse_episodes(_read("films_naruto.html"), "naruto", 0)
     assert eps, "expected film entries"
     assert all(e.season == 0 for e in eps)
-    assert eps[0].url.endswith("/anime/stream/naruto/filme/film-1")
+    assert eps[0].url.endswith("/anime/naruto/staffel-0/episode-1")
     assert eps[0].label.startswith("Film 1")
     # No German title: the original one is used; the site double-escapes entities.
     assert eps[0].title == "Hidden Leaf Village Grand Sports Festival! [OVA]"
@@ -46,11 +46,12 @@ def test_parse_episodes_films():
 
 
 def test_parse_episodes_without_title_table_and_with_escape_codes():
-    nav = '<div id="stream"><a href="/anime/stream/x/staffel-1/episode-1">1</a></div>'
+    nav = '<nav id="episode-nav"><a href="/anime/x/staffel-1/episode-1">1</a></nav>'
     assert parse_episodes(nav, "x", 1)[0].title == ""
     cell = (
-        '<table><tr><td class="seasonEpisodeTitle"><a href="/anime/stream/x/staffel-1/episode-1">'
-        "<strong> </strong><span>A\x1b[2J\n  B</span></a></td></tr></table>"
+        "<table><tr class=\"episode-row\" onclick=\"window.location='/anime/x/staffel-1/episode-1'\">"
+        '<td class="episode-title-cell"><strong> </strong><span>A\x1b[2J\n  B</span></td>'
+        '<td><span class="lang-chip__txt">SUB</span></td></tr></table>'
     )
     assert parse_episodes(nav + cell, "x", 1)[0].title == "A[2J B"
 
@@ -64,7 +65,7 @@ def test_series_page_is_fetched_once_and_serves_its_first_season(monkeypatch):
 
     monkeypatch.setattr(series, "_pages", {})
     monkeypatch.setattr(series.http, "get", lambda url: fetched.append(url) or _Resp())
-    naruto = Series("Naruto", "naruto", config.BASE_URL + "/anime/stream/naruto")
+    naruto = Series("Naruto", "naruto", config.BASE_URL + "/anime/naruto")
 
     assert series.list_seasons(naruto) == [0, 1, 2, 3, 4]
     assert len(series.list_episodes(naruto, 1)) == 52
@@ -105,9 +106,23 @@ def test_parse_hosters():
     # VOE is present per the brief's priority list.
     assert "VOE" in names
     for h in hosters:
-        assert h.redirect_url.startswith(config.BASE_URL + "/redirect/")
+        assert h.redirect_url.startswith(config.BASE_URL + "/r?t=")
         assert h.lang in {
             config.LANG_GER_DUB,
             config.LANG_GER_SUB,
             config.LANG_ENG_SUB,
         } or h.lang.startswith("lang-")
+
+
+def test_captcha_handoff_is_reported_not_treated_as_failed_hosters(monkeypatch):
+    import pytest
+
+    from aniworld_cli import http, resolve
+
+    class _Resp:
+        text = _read("captcha_handoff.html")
+
+    hosters = parse_hosters(_read("episode_naruto_s1e1.html"))
+    monkeypatch.setattr(resolve.http, "get", lambda _url, **_kw: _Resp())
+    with pytest.raises(http.CaptchaRequired):
+        resolve.resolve_stream(hosters)

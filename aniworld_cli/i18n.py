@@ -84,6 +84,10 @@ STRINGS: dict[str, str] = {
         "The site is behind a Cloudflare challenge. "
         "An external 'flaresolverr' service can help (not included)."
     ),
+    "captcha_required": (
+        "aniworld.to asked for a Cloudflare captcha before handing out this stream. "
+        "Wait a few minutes and retry, or reconnect your VPN to a different server."
+    ),
     # Update check
     "update_available": "Update available: {} (installed {}). Run: {}",
     # Debug

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title></title>
+</head>
+<body>
+<script>
+(function () {
+    var t = "TOKEN";
+    var err = null;
+    if (window.top === window.self) {
+        window.location.replace("https:\/\/aniworld.to");
+        return;
+    }
+    try {
+        window.parent.postMessage({
+            type: 'frameBridge',
+            v: 1,
+            t: t,
+            err: err || null,
+            handoff: true
+        }, "https:\/\/aniworld.to");
+    } catch (e) {}
+})();
+</script>
+</body>
+</html>

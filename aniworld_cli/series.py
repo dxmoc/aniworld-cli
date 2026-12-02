@@ -1,18 +1,16 @@
 """Series -> seasons/episodes.
 
-Verified against the live site. The series/season pages carry a navigation block
-``<div id="stream" class="hosterSiteDirectNav">`` with:
+Verified against the live site (2026-12 redesign). A series or season page has
 
-* a season ``<ul>`` of links ``/anime/stream/<slug>/staffel-<n>`` plus an optional
-  ``/anime/stream/<slug>/filme`` entry (films), and
-* an episode ``<ul>`` listing only the *currently active* season's episodes.
+* ``<nav id="season-nav">`` with links ``/anime/<slug>/staffel-<n>``; films and
+  OVAs are season 0 (``staffel-0``),
+* ``<nav id="episode-nav">`` listing only the *currently active* season's episodes
+  (``/anime/<slug>/staffel-<n>/episode-<m>``), and
+* ``tr.episode-row`` rows (``onclick="window.location='<episode url>'"``) whose
+  ``td.episode-title-cell`` holds the German title in ``<strong>`` (empty when
+  there is none) and the original one in ``<span>``.
 
-Below it, ``<table class="seasonEpisodesList">`` repeats those episode links in
-``<td class="seasonEpisodeTitle">`` cells: ``<strong>`` holds the German title
-(empty when there is none), ``<span>`` the original one.
-
-So to enumerate a season we fetch that season's own page and read its episode
-list. Films use ``/filme/film-<n>``; we model the films section as season 0.
+So to enumerate a season we fetch that season's own page and read its episode list.
 """
 
 from __future__ import annotations
@@ -34,37 +32,27 @@ def _soup(markup: str) -> BeautifulSoup:
     return BeautifulSoup(markup, "html.parser")
 
 
-def _nav(soup: BeautifulSoup):
-    return soup.select_one("div#stream")
+_ROW_URL = re.compile(r"window\.location='([^']+)'")
 
 
 def season_path(slug: str, season: int) -> str:
-    if season == FILMS_SEASON:
-        return f"/anime/stream/{slug}/filme"
-    return f"/anime/stream/{slug}/staffel-{season}"
+    return f"/anime/{slug}/staffel-{season}"
 
 
 def parse_seasons(markup: str, slug: str) -> list[int]:
-    """Season numbers from the nav block; 0 == films. Sorted, deduped."""
-    soup = _soup(markup)
-    nav = _nav(soup)
-    found: set[int] = set()
-    scope = nav.find_all("a", href=True) if nav else []
-    staffel = re.compile(rf"^/anime/stream/{re.escape(slug)}/staffel-(\d+)/?$")
-    filme = re.compile(rf"^/anime/stream/{re.escape(slug)}/filme/?$")
-    for a in scope:
-        href = a["href"]
-        m = staffel.match(href)
-        if m:
-            found.add(int(m.group(1)))
-        elif filme.match(href):
-            found.add(FILMS_SEASON)
+    """Season numbers from the season nav; 0 == films. Sorted, deduped."""
+    staffel = re.compile(rf"^/anime/{re.escape(slug)}/staffel-(\d+)/?$")
+    found = {
+        int(m.group(1))
+        for a in _soup(markup).select("nav#season-nav a[href]")
+        if (m := staffel.match(a["href"]))
+    }
     return sorted(found)
 
 
-def _title(link) -> str:
+def _title(cell) -> str:
     """The site's main (German) episode title, else the original one."""
-    for node in link.find_all(["strong", "span"]):
+    for node in cell.find_all(["strong", "span"]):
         text = html.unescape(" ".join(node.get_text().split()))
         if text:
             # Site text ends up on the terminal: keep escape sequences out.
@@ -73,20 +61,18 @@ def _title(link) -> str:
 
 
 def parse_episodes(markup: str, slug: str, season: int) -> list[Episode]:
-    """Episodes for ``season`` from that season page's nav block. Deduped."""
+    """Episodes for ``season`` from that season page's episode nav. Deduped."""
     soup = _soup(markup)
-    nav = _nav(soup)
-    titles = {a["href"]: _title(a) for a in soup.select("td.seasonEpisodeTitle a[href]")}
-    if season == FILMS_SEASON:
-        pat = re.compile(rf"^/anime/stream/{re.escape(slug)}/filme/film-(\d+)/?$")
-    else:
-        pat = re.compile(
-            rf"^/anime/stream/{re.escape(slug)}/staffel-{season}/episode-(\d+)/?$"
-        )
+    titles = {}
+    for row in soup.select("tr.episode-row[onclick]"):
+        m = _ROW_URL.search(row["onclick"])
+        cell = row.select_one("td.episode-title-cell")
+        if m and cell:
+            titles[m.group(1)] = _title(cell)
+    pat = re.compile(rf"^/anime/{re.escape(slug)}/staffel-{season}/episode-(\d+)/?$")
     seen: set[int] = set()
     episodes: list[Episode] = []
-    scope = nav.find_all("a", href=True) if nav else []
-    for a in scope:
+    for a in soup.select("nav#episode-nav a[href]"):
         m = pat.match(a["href"])
         if not m:
             continue

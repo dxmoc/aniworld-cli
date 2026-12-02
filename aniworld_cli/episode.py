@@ -1,12 +1,10 @@
 """Episode -> list[Hoster] with resolved languages.
 
-Verified against the live site. The episode page contains:
-
-* a language switch ``<div class="changeLanguageBox">`` with ``<img>`` flags
-  carrying ``data-lang-key`` (an integer). The mapping from that integer to a
-  human language is read off the flag image/alt/title here — never hardcoded.
-* a hoster ``<ul class="row">`` whose ``<li>`` items each carry ``data-lang-key``,
-  ``data-link-target="/redirect/<id>"`` and an ``<h4>`` hoster name.
+Verified against the live site (2026-12 redesign). Each hoster of an episode page
+is a ``<button>`` carrying ``data-play-url`` (``/r?t=<token>``),
+``data-provider-name``, ``data-language-id`` (an integer) and
+``data-language-label`` (e.g. "Deutsch · Synchron", "Englisch · Untertitel").
+The language is read off the label here, never hardcoded from the id.
 """
 
 from __future__ import annotations
@@ -16,78 +14,51 @@ from bs4 import BeautifulSoup
 from . import config, http
 from .models import Episode, Hoster
 
-
-def _soup(markup: str) -> BeautifulSoup:
-    return BeautifulSoup(markup, "html.parser")
+_BUTTONS = "button[data-play-url][data-provider-name][data-language-id]"
 
 
-def _classify_language(*texts: str) -> str:
-    """Map a flag's image/alt/title text to one of our canonical tokens.
-
-    Order matters: the subtitle variants also contain the word "german"/"deutsch"
-    (e.g. ``japanese-german.svg`` / "mit Untertitel Deutsch"), so they must be
-    tested before the plain dub case.
-    """
-    blob = " ".join(t for t in texts if t).lower()
-    if "japanese-german" in blob or "untertitel deutsch" in blob or "ger-sub" in blob:
-        return config.LANG_GER_SUB
-    if (
-        "japanese-english" in blob
-        or "untertitel englisch" in blob
-        or "english" in blob
-        or "englisch" in blob
-    ):
-        return config.LANG_ENG_SUB
-    if "german" in blob or "deutsch" in blob:
+def _classify_language(label: str) -> str:
+    """Map a language label like "Deutsch · Untertitel" to a canonical token."""
+    blob = label.lower()
+    english = "englisch" in blob or "english" in blob
+    if "untertitel" in blob or "sub" in blob:
+        return config.LANG_ENG_SUB if english else config.LANG_GER_SUB
+    if "deutsch" in blob or "german" in blob:
         return config.LANG_GER_DUB
-    return ""
+    return config.LANG_ENG_SUB if english else ""
+
+
+def _buttons(markup: str):
+    for button in BeautifulSoup(markup, "html.parser").select(_BUTTONS):
+        try:
+            key = int(button["data-language-id"])
+        except (TypeError, ValueError):
+            continue
+        yield button, key
 
 
 def parse_language_map(markup: str) -> dict[int, str]:
-    """Discover the page's lang-key -> canonical-token mapping."""
-    return _language_map(_soup(markup))
+    """Discover the page's language-id -> canonical-token mapping."""
+    return {
+        key: _classify_language(b.get("data-language-label", "")) or f"lang-{key}"
+        for b, key in _buttons(markup)
+    }
 
 
-def _language_map(soup: BeautifulSoup) -> dict[int, str]:
-    box = soup.select_one(".changeLanguageBox")
-    mapping: dict[int, str] = {}
-    if not box:
-        return mapping
-    for img in box.find_all("img", attrs={"data-lang-key": True}):
-        try:
-            key = int(img["data-lang-key"])
-        except (TypeError, ValueError):
-            continue
-        token = _classify_language(
-            img.get("src", ""), img.get("alt", ""), img.get("title", "")
-        )
-        mapping[key] = token or f"lang-{key}"
-    return mapping
-
-
-def parse_hosters(markup: str, lang_map: dict[int, str] | None = None) -> list[Hoster]:
-    """Parse the hoster list, attaching the resolved language to each entry."""
-    soup = _soup(markup)
-    if lang_map is None:
-        lang_map = _language_map(soup)  # same tree: the page is parsed once
+def parse_hosters(markup: str) -> list[Hoster]:
+    """Parse the hoster buttons, attaching the resolved language to each entry."""
     hosters: list[Hoster] = []
-    for li in soup.select("li[data-link-target][data-lang-key]"):
-        target = li.get("data-link-target", "")
-        if not target.startswith("/redirect/"):
+    for button, key in _buttons(markup):
+        target = button["data-play-url"]
+        name = button["data-provider-name"].strip()
+        if not target.startswith("/r?") or not name:
             continue
-        try:
-            key = int(li["data-lang-key"])
-        except (TypeError, ValueError):
-            continue
-        h4 = li.find("h4")
-        name = h4.get_text(strip=True) if h4 else ""
-        if not name:
-            continue
+        lang = _classify_language(button.get("data-language-label", ""))
         hosters.append(
             Hoster(
                 name=name,
                 lang_key=key,
-                lang=lang_map.get(key, f"lang-{key}"),
+                lang=lang or f"lang-{key}",
                 redirect_url=config.BASE_URL + target,
             )
         )
@@ -96,5 +67,4 @@ def parse_hosters(markup: str, lang_map: dict[int, str] | None = None) -> list[H
 
 def list_hosters(episode: Episode) -> list[Hoster]:
     """Fetch the episode page and return its hoster entries with languages."""
-    resp = http.get(episode.url)
-    return parse_hosters(resp.text)
+    return parse_hosters(http.get(episode.url).text)

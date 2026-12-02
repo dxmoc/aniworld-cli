@@ -115,7 +115,7 @@ def main(argv: list[str] | None = None) -> int:
     import requests
 
     from . import cli
-    from .http import Blocked
+    from .http import Blocked, CaptchaRequired
 
     try:
         return cli.run(args)
@@ -127,6 +127,9 @@ def main(argv: list[str] | None = None) -> int:
         cli.error(i18n.t("blocked", blocked.status, blocked.protection))
         if blocked.is_cloudflare:
             cli.error(i18n.t("cloudflare_block"))
+        return 1
+    except CaptchaRequired:
+        cli.error(i18n.t("captcha_required"))
         return 1
     except requests.RequestException:
         if args.debug:
