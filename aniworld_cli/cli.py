@@ -16,7 +16,7 @@ from typing import cast
 
 from iterfzf import BUNDLED_EXECUTABLE, iterfzf
 
-from . import i18n, player
+from . import config, i18n, player
 from .models import Episode, Series, Stream
 
 # Wheels ship fzf inside iterfzf; source builds (e.g. Nix) rely on fzf from PATH.
@@ -314,8 +314,14 @@ def _pick_from_watchlist(args: argparse.Namespace) -> Series | None:
         error(i18n.t("watchlist_empty"))
         return None
 
+    # Rebuild the URL from the slug: stored ones may predate a site redesign or
+    # a different ANIWORLD_BASE_URL.
     series_list = [
-        Series(title=e.get("title", e["slug"]), slug=e["slug"], url=e.get("url", ""))
+        Series(
+            title=e.get("title", e["slug"]),
+            slug=e["slug"],
+            url=f"{config.BASE_URL}/anime/{e['slug']}",
+        )
         for e in entries
     ]
     if args.no_menu:

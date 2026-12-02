@@ -148,3 +148,12 @@ def test_missing_fzf_stops_before_menus(monkeypatch):
     monkeypatch.setattr(cli, "_search_and_pick", lambda _a: pytest.fail("menus were opened"))
     args = argparse.Namespace(debug=True, no_menu=False, watchlist=False, player=None)
     assert cli.run(args) == 1
+
+
+def test_watchlist_rebuilds_series_url_from_slug(monkeypatch):
+    entries = [{"slug": "naruto", "title": "Naruto", "url": "https://old.example/anime/stream/naruto"}]
+    monkeypatch.setattr("aniworld_cli.state.list_entries", lambda: entries)
+    monkeypatch.setattr(cli.config, "BASE_URL", "https://aniworld.to")
+    args = argparse.Namespace(no_menu=True)
+    series = cli._pick_from_watchlist(args)
+    assert series.url == "https://aniworld.to/anime/naruto"
