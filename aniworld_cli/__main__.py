@@ -44,7 +44,10 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="pick from recently watched series instead of searching",
     )
-    p.add_argument("--player", help="path to mpv (default: from PATH)")
+    p.add_argument(
+        "--player",
+        help="path to mpv (default: the mpv bundled with the Windows release, else from PATH)",
+    )
     p.add_argument(
         "--mpv-args",
         metavar="ARGS",
