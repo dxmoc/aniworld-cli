@@ -10,10 +10,13 @@ messages show it masked by :func:`mask_token`.
 
 from __future__ import annotations
 
+import base64
+import binascii
+import json
 import os
 import re
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import requests
 
@@ -64,11 +67,27 @@ def validate_token(token: str) -> str | None:
     return None
 
 
+def _laravel_mac(token: str) -> str | None:
+    """The ``mac`` field of a Laravel encrypted cookie, or None if not one.
+
+    Every Laravel cookie ends in the same characters (the base64 of
+    ``"tag":""}``), so its tail cannot tell tokens apart; the per-token HMAC can.
+    """
+    try:
+        payload = json.loads(base64.b64decode(unquote(token), validate=True))
+    except (ValueError, binascii.Error):  # includes JSON and Unicode errors
+        return None
+    mac = payload.get("mac") if isinstance(payload, dict) else None
+    return mac if isinstance(mac, str) else None
+
+
 def mask_token(token: str) -> str:
-    """Show only the last 5 characters; a token that short is not shown at all."""
-    if len(token) <= _SHOWN_CHARS:
+    """Show at most 5 characters: the tail of a Laravel cookie's ``mac``, else of
+    the token itself. Anything 5 characters or shorter is not shown at all."""
+    shown = _laravel_mac(token) or token
+    if len(shown) <= _SHOWN_CHARS:
         return _MASK
-    return _MASK + token[-_SHOWN_CHARS:]
+    return _MASK + shown[-_SHOWN_CHARS:]
 
 
 def is_logged_in(html: str) -> bool | None:

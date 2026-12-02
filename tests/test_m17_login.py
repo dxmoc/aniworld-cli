@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import base64
+import json
 import os
 import stat
 import webbrowser
+from urllib.parse import quote
 
 import pytest
 import requests
@@ -503,6 +506,49 @@ def test_is_logged_in(html, expected):
 )
 def test_mask_token(token, shown):
     assert auth.mask_token(token) == shown
+
+
+def _laravel_cookie(mac):
+    payload = {"iv": "aXZpdml2aX", "value": "dmFsdWV2YWx1ZQ==", "mac": mac, "tag": ""}
+    return quote(base64.b64encode(json.dumps(payload, separators=(",", ":")).encode()).decode(), safe="")
+
+
+def test_mask_laravel_cookie_shows_mac_tail():
+    token = _laravel_cookie("abcdef0123")
+    assert token.endswith("IiwidGFnIjoiIn0%3D")  # the tail every Laravel cookie shares
+    assert auth.mask_token(token) == "********************f0123"
+
+
+def test_mask_laravel_cookies_differ():
+    a = auth.mask_token(_laravel_cookie("1" * 59 + "aaaaa"))
+    b = auth.mask_token(_laravel_cookie("1" * 59 + "bbbbb"))
+    assert a != b
+    assert a.endswith("aaaaa") and b.endswith("bbbbb")
+
+
+@pytest.mark.parametrize(
+    "mac", ["abcde", "ab", "", None, 12345678], ids=["5-chars", "short", "empty", "null", "number"]
+)
+def test_mask_laravel_cookie_without_usable_mac(mac):
+    """Never more than 5 characters; no usable mac falls back to the token tail."""
+    token = _laravel_cookie(mac)
+    shown = auth.mask_token(token)
+    expected = "********************" if isinstance(mac, str) and mac else "********************" + token[-5:]
+    assert shown == expected
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        "not-base64-at-all!!",
+        quote(base64.b64encode(b"not json").decode(), safe=""),
+        quote(base64.b64encode(b'["a","b"]').decode(), safe=""),
+        "%ZZ%E2%82",
+        "\u00ff\u00fe-non-ascii-\u00e4\u00f6\u00fc",
+    ],
+)
+def test_mask_non_laravel_falls_back_to_tail(token):
+    assert auth.mask_token(token) == "********************" + token[-5:]
 
 
 def test_full_token_never_printed(monkeypatch, capsys, site):

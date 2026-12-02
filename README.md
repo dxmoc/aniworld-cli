@@ -204,8 +204,9 @@ Then run `aniworld-cli --login` and paste it (the input is hidden). A pasted
 The token is checked against aniworld.to first: a rejected token is not saved;
 if the site cannot be reached, it is saved with a warning. It is saved as
 `token` next to `state.json` (readable only by you) and sent only to
-aniworld.to. Messages show only its last 5 characters, never more, not even
-with `--debug`.
+aniworld.to. Messages never show more than 5 characters of it, not even with
+`--debug`: the last 5 of the cookie's per-token signature (`mac`), so you can
+tell tokens apart, or the token's last 5 if it is not in that format.
 `aniworld-cli --logout` deletes it. If the captcha comes back, the token has
 expired: log in again.
 
