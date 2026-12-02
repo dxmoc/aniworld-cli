@@ -84,6 +84,18 @@ def test_failed_playback_is_not_recorded(monkeypatch):
     assert recorded == []
 
 
+def test_auto_mode_stops_on_failed_episode(monkeypatch):
+    played = []
+    results = iter([0, 1, 0])
+    monkeypatch.setattr(
+        cli, "resolve_and_play", lambda ep, *_a: (played.append(ep.number), (next(results), None))[1]
+    )
+    monkeypatch.setattr("aniworld_cli.state.record", lambda *_a: None)
+    args = argparse.Namespace(debug=False, auto=True, no_menu=False)
+    assert cli._playback_loop(Series("T", "t", "/t"), (1, _episodes(3), 0), args) == 1
+    assert played == [1, 2]
+
+
 def test_no_menu_errors_exit_nonzero(monkeypatch):
     monkeypatch.setattr(cli, "_search_and_pick", lambda _a: None)
     args = argparse.Namespace(debug=True, no_menu=True, watchlist=False, player=None)

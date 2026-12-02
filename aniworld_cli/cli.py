@@ -386,7 +386,10 @@ def _playback_loop(series: Series, nav: Nav, args: argparse.Namespace) -> int:
             return rc
 
         # Auto/binge mode: advance without prompting until the season ends.
+        # A failed episode stops it, rather than burning through the season.
         if args.auto:
+            if rc != 0:
+                return rc
             if index + 1 < len(episodes):
                 index += 1
                 info(i18n.t("auto_next"))
