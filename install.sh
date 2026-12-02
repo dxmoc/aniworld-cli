@@ -4,7 +4,7 @@
 #
 # Installs mpv (and Python, if missing) with the system package manager, then
 # aniworld-cli from the latest release wheel into its own venv. Run it again to
-# update. Uninstall: rm -rf ~/.local/share/aniworld-cli ~/.local/bin/aniworld-cli
+# update. Uninstall: rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/aniworld-cli" ~/.local/bin/aniworld-cli
 set -euo pipefail
 
 REPO="dxmoc/aniworld-cli"
