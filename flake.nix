@@ -68,6 +68,7 @@
               wrapProgram $out/bin/aniworld-cli \
                 --suffix PATH : ${lib.makeBinPath [ pkgs.mpv pkgs.fzf ]}
             '';
+            meta.mainProgram = "aniworld-cli";
           };
         in
         {

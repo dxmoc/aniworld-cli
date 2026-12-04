@@ -5,6 +5,9 @@
 # Installs mpv (and Python, if missing) with the system package manager, then
 # aniworld-cli from the latest release wheel into its own venv. Run it again to
 # update. Uninstall: rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/aniworld-cli" ~/.local/bin/aniworld-cli
+#
+# On NixOS it installs the flake into your Nix profile instead (mpv and fzf come
+# along). Uninstall: nix profile remove aniworld-cli
 set -euo pipefail
 
 REPO="dxmoc/aniworld-cli"
@@ -58,8 +61,31 @@ install_system_packages() {
     fi
 }
 
+# NixOS has no global Python or mpv to build a venv on; the flake brings both.
+install_with_nix() {
+    local nix=(nix --extra-experimental-features "nix-command flakes") flake="github:$REPO" sub=install
+    case "$(command -v aniworld-cli || true)" in
+        /run/current-system/* | /etc/profiles/*)
+            say "aniworld-cli comes from your NixOS configuration. Update it there: nix flake update aniworld-cli, then rebuild."
+            return ;;
+    esac
+    if "${nix[@]}" profile list 2>/dev/null | grep -q "Original flake URL: *$flake\$"; then
+        say "Updating aniworld-cli (nix profile)"
+        "${nix[@]}" profile upgrade aniworld-cli
+    else
+        "${nix[@]}" profile add --help >/dev/null 2>&1 && sub=add
+        say "Installing aniworld-cli (nix profile)"
+        "${nix[@]}" profile "$sub" "$flake"
+    fi
+    say "Done: $(aniworld-cli --version). Start it with: aniworld-cli"
+}
+
 main() {
     [ "$(uname -s)" = "Linux" ] || die "This installer is for Linux. See the README for other systems."
+    if [ -e /etc/NIXOS ]; then
+        install_with_nix
+        return
+    fi
     command -v curl >/dev/null 2>&1 || die "curl is required."
 
     install_system_packages

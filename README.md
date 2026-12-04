@@ -60,7 +60,7 @@ irm https://raw.githubusercontent.com/dxmoc/aniworld-cli/main/install.ps1 | iex
 ```
 
 Run the same command again to update. The Linux script supports apt, dnf,
-pacman and zypper and installs into `~/.local/share/aniworld-cli` (or
+pacman and zypper (on NixOS it uses your Nix profile, see [With Nix](#1-aniworld-cli)) and installs into `~/.local/share/aniworld-cli` (or
 `$XDG_DATA_HOME/aniworld-cli`) with a link in `~/.local/bin`. The Windows
 script unpacks `aniworld-cli-windows.zip` from the latest release (aniworld-cli
 with Python and mpv) to `%LOCALAPPDATA%\aniworld-cli` and adds it to your `PATH`.
@@ -87,18 +87,40 @@ With pip (or install a wheel from the [releases page](https://github.com/dxmoc/a
 pip install git+https://github.com/dxmoc/aniworld-cli
 ```
 
-With Nix (flakes enabled; mpv and fzf come along):
-
-```bash
-nix run github:dxmoc/aniworld-cli
-```
-
 To update later, install again over the old version (`pipx upgrade` does not
 re-fetch installs from git; aniworld-cli is not on PyPI):
 
 ```bash
 pipx install --force git+https://github.com/dxmoc/aniworld-cli
 ```
+
+With Nix (flakes enabled; mpv and fzf come along). Try it without installing:
+
+```bash
+nix run github:dxmoc/aniworld-cli
+```
+
+Install into your profile (this is what `install.sh` does on NixOS), update with
+`nix profile upgrade aniworld-cli`:
+
+```bash
+nix profile add github:dxmoc/aniworld-cli
+```
+
+On NixOS you can also add it to your system flake:
+
+```nix
+inputs.aniworld-cli = {
+  url = "github:dxmoc/aniworld-cli";
+  inputs.nixpkgs.follows = "nixpkgs";
+};
+
+environment.systemPackages = [
+  inputs.aniworld-cli.packages.${pkgs.stdenv.hostPlatform.system}.default
+];
+```
+
+Update it with `nix flake update aniworld-cli` and a rebuild.
 
 #### 2. mpv
 
