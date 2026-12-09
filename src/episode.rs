@@ -42,21 +42,6 @@ fn language(button: ElementRef, key: i64) -> String {
     }
 }
 
-/// The page's language-id -> token mapping (unknown labels: "lang-<id>"), in page order, deduped by id.
-pub fn parse_language_map(markup: &str) -> Vec<(i64, String)> {
-    let doc = Html::parse_document(markup);
-    let mut map: Vec<(i64, String)> = Vec::new();
-    for (button, key) in buttons(&doc) {
-        let lang = language(button, key);
-        // Python dict semantics: first position, last value.
-        match map.iter_mut().find(|(k, _)| *k == key) {
-            Some(entry) => entry.1 = lang,
-            None => map.push((key, lang)),
-        }
-    }
-    map
-}
-
 /// Hoster buttons with their resolved language.
 pub fn parse_hosters(markup: &str, base_url: &str) -> Vec<Hoster> {
     let doc = Html::parse_document(markup);
@@ -69,7 +54,6 @@ pub fn parse_hosters(markup: &str, base_url: &str) -> Vec<Hoster> {
         }
         hosters.push(Hoster {
             name: name.to_string(),
-            lang_key: key,
             lang: language(button, key),
             redirect_url: format!("{base_url}{target}"),
         });

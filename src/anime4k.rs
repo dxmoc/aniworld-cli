@@ -85,7 +85,8 @@ fn dir_for(windows: bool, env: &dyn Fn(&str) -> Option<String>, home: &Path) -> 
     let base = if windows {
         env("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| home.to_path_buf())
     } else {
-        env("XDG_CACHE_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home.join(".cache"))
+        // has_root equals is_absolute on Unix and lets this case be tested on Windows too.
+        env("XDG_CACHE_HOME").map(PathBuf::from).filter(|p| p.has_root()).unwrap_or_else(|| home.join(".cache"))
     };
     base.join("aniworld-cli").join("anime4k")
 }
@@ -146,8 +147,7 @@ pub fn mpv_args(dir: &Path, active: &str, state_file: &Path) -> Vec<String> {
     args
 }
 
-// The XDG cases need Unix path rules ("/c" is not absolute on Windows).
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

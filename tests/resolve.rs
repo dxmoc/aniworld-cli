@@ -12,7 +12,7 @@ use base64::Engine;
 use common::{Reply, Seen, Server, fixture};
 
 fn h(name: &str, lang: &str) -> Hoster {
-    Hoster { name: name.into(), lang_key: 0, lang: lang.into(), redirect_url: format!("/redirect/{name}-{lang}") }
+    Hoster { name: name.into(), lang: lang.into(), redirect_url: format!("/redirect/{name}-{lang}") }
 }
 
 fn names_langs(hosters: &[Hoster]) -> Vec<(&str, &str)> {
@@ -192,7 +192,7 @@ fn hoster_server() -> Server {
 }
 
 fn hoster(server: &Server, name: &str, path: &str) -> Hoster {
-    Hoster { name: name.into(), lang_key: 1, lang: LANG_GER_DUB.into(), redirect_url: format!("{}{path}", server.url) }
+    Hoster { name: name.into(), lang: LANG_GER_DUB.into(), redirect_url: format!("{}{path}", server.url) }
 }
 
 #[test]
@@ -295,7 +295,6 @@ fn captcha_handoff_is_reported_not_treated_as_failed_hosters() {
     // Like the episode page: every hoster behind the site's /r link; Doodstream has no extractor.
     let link = |lang: &str, name: &str, token: &str| Hoster {
         name: name.into(),
-        lang_key: 1,
         lang: lang.into(),
         redirect_url: format!("{}/r?t={token}", server.url),
     };

@@ -49,6 +49,8 @@ fn split_args_unquotes_attached_values_on_every_platform() {
             strings(&["--geometry=1280x720", "--mute=yes"])
         );
         assert_eq!(split_args(Some("--mute=yes"), posix), strings(&["--mute=yes"]));
+        // A leading `#` is a value, not a comment.
+        assert_eq!(split_args(Some("--sub-color #FFFF00 --fs"), posix), strings(&["--sub-color", "#FFFF00", "--fs"]));
     }
 }
 
@@ -99,6 +101,27 @@ fn frozen_build_prefers_bundled_mpv() {
     std::fs::create_dir(dir.path().join("mpv")).unwrap();
     std::fs::write(&exe, b"").unwrap();
     assert_eq!(player::bundled_mpv(dir.path()), Some(exe));
+}
+
+#[test]
+fn find_mpv_order_is_explicit_then_bundled_then_path() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("mpv")).unwrap();
+    let bundled = dir.path().join("mpv").join(if cfg!(windows) { "mpv.exe" } else { "mpv" });
+    std::fs::write(&bundled, b"").unwrap();
+    let on_path = |name: &str| ["mpv", "my-player"].contains(&name).then(|| Path::new("/bin").join(name));
+    let empty_dir = tempfile::tempdir().unwrap();
+
+    assert_eq!(
+        player::find_mpv_in(Some("my-player"), Some(dir.path()), on_path),
+        Some(Path::new("/bin/my-player").into())
+    );
+    assert_eq!(player::find_mpv_in(None, Some(dir.path()), on_path), Some(bundled.clone()));
+    assert_eq!(player::find_mpv_in(Some(""), Some(dir.path()), on_path), Some(bundled));
+    assert_eq!(player::find_mpv_in(None, Some(empty_dir.path()), on_path), Some(Path::new("/bin/mpv").into()));
+    assert_eq!(player::find_mpv_in(None, None, on_path), Some(Path::new("/bin/mpv").into()));
+    // An explicit player that is not found is an error, not a fallback.
+    assert_eq!(player::find_mpv_in(Some("/nonexistent/mpv"), Some(dir.path()), on_path), None);
 }
 
 #[cfg(unix)]

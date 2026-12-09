@@ -16,8 +16,6 @@ use crate::http::Error;
 use crate::models::{Episode, Series};
 use crate::site::{Site, clean_text, printable};
 
-pub const FILMS_SEASON: u32 = 0;
-
 static SEASON_LINK: LazyLock<Selector> = LazyLock::new(|| Selector::parse("nav#season-nav a[href]").unwrap());
 static EPISODE_LINK: LazyLock<Selector> = LazyLock::new(|| Selector::parse("nav#episode-nav a[href]").unwrap());
 static ROW: LazyLock<Selector> = LazyLock::new(|| Selector::parse("tr.episode-row[onclick]").unwrap());

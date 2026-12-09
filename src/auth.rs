@@ -47,31 +47,12 @@ pub fn validate_token(token: &str) -> Option<&'static str> {
     }
 }
 
-/// Python `urllib.parse.unquote` to bytes: `%XX` decoded, anything else kept.
-fn percent_decode(text: &str) -> Vec<u8> {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = bytes.get(i + 1..i + 3).filter(|h| bytes[i] == b'%' && h.iter().all(u8::is_ascii_hexdigit));
-        match hex {
-            Some(h) => {
-                out.push(u8::from_str_radix(std::str::from_utf8(h).unwrap_or("0"), 16).unwrap_or(0));
-                i += 3;
-            }
-            None => {
-                out.push(bytes[i]);
-                i += 1;
-            }
-        }
-    }
-    out
-}
-
 /// The `mac` field of a Laravel encrypted cookie (URL-decoded, strict base64, JSON), or None.
 pub fn laravel_mac(token: &str) -> Option<String> {
     // Every Laravel cookie ends in the same characters (base64 of `"tag":""}`); the per-token HMAC tells them apart.
-    let decoded = base64::engine::general_purpose::STANDARD.decode(percent_decode(token)).ok()?;
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(percent_encoding::percent_decode_str(token).collect::<Vec<u8>>())
+        .ok()?;
     match serde_json::from_slice::<serde_json::Value>(&decoded).ok()?.get("mac")? {
         serde_json::Value::String(mac) => Some(mac.clone()),
         _ => None,

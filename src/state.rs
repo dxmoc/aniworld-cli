@@ -29,7 +29,8 @@ pub fn state_dir_for(windows: bool, env: &dyn Fn(&str) -> Option<String>, home: 
         return env("APPDATA").map(PathBuf::from).unwrap_or_else(|| home.to_path_buf()).join("aniworld-cli");
     }
     // A relative $XDG_CONFIG_HOME is invalid and would write into the current directory.
-    let base = env("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
+    // has_root equals is_absolute on Unix and lets these rules be tested on Windows too.
+    let base = env("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.has_root());
     base.unwrap_or_else(|| home.join(".config")).join("aniworld-cli")
 }
 
