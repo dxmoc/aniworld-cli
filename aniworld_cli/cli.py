@@ -266,9 +266,12 @@ def run(args: argparse.Namespace) -> int:
     if sys.stdout.isatty():  # scripts and pipes do not need the hint
         from . import update
 
-        notice = update.update_notice()
-        if notice:
-            warn(notice)
+        tag = update.newer_release()
+        if tag and sys.stdin.isatty() and not args.no_menu:
+            if _offer_update(tag):
+                return 0
+        elif tag:
+            warn(update.notice(tag))
 
     # mpv is required for actual playback (not for --debug).
     if not args.debug and not check_player(args.player):
@@ -288,6 +291,26 @@ def run(args: argparse.Namespace) -> int:
     if nav is None:
         return failed
     return _playback_loop(series, nav, args)
+
+
+def _offer_update(tag: str) -> bool:
+    """Ask to update now (Enter = yes). True when aniworld-cli should quit."""
+    from . import __version__, update
+
+    prompt = _styled(i18n.t("update_prompt", tag.lstrip("v"), __version__), "1;33", sys.stdout)
+    try:
+        answer = input(prompt).strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return True  # Ctrl+C quits here as everywhere else
+    if answer not in ("", "y", "yes"):
+        return False
+    if update.upgrade(tag) != 0:
+        error(i18n.t("update_failed", update.command(tag)))
+        return False  # still usable on the old version
+    frozen = getattr(sys, "frozen", False)
+    info(i18n.t("update_handed_off") if frozen else i18n.t("update_done", tag.lstrip("v")))
+    return True
 
 
 def _search_and_pick(args: argparse.Namespace) -> Series | None:

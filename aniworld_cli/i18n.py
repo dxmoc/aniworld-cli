@@ -151,6 +151,10 @@ STRINGS: dict[str, str] = {
     "logout_env_set": "ANIWORLD_TOKEN is still set in your environment and will be used.",
     # Update check
     "update_available": "Update available: {} (installed {}). Run: {}",
+    "update_prompt": "Update available: {} (installed {}). Update now? [Y/n] ",
+    "update_done": "Updated to {}. Start aniworld-cli again.",
+    "update_handed_off": "The update starts as soon as aniworld-cli has closed. Start it again when the installer says Done.",
+    "update_failed": "Update failed. Run it yourself: {}",
     # Debug
     "debug_stream_url": "Stream URL: {}",
     "debug_headers": "Headers: {}",
