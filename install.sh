@@ -58,7 +58,9 @@ install_with_nix() {
             say "aniworld-cli comes from your NixOS configuration. Update it there: nix flake update aniworld-cli, then rebuild."
             return ;;
     esac
-    if "${nix[@]}" profile list 2>/dev/null | grep -q "Original flake URL: *$flake\$"; then
+    # Not grep -q: it quits at the first match, and under pipefail the SIGPIPE
+    # that nix then gets would count as "not installed".
+    if "${nix[@]}" profile list 2>/dev/null | grep "Original flake URL: *$flake\$" >/dev/null; then
         say "Updating aniworld-cli (nix profile)"
         "${nix[@]}" profile upgrade aniworld-cli
     else
@@ -77,7 +79,7 @@ main() {
     fi
     command -v curl >/dev/null 2>&1 || die "curl is required."
 
-    local arch asset tag version
+    local arch asset code tag version
     arch=$(release_arch)
     install_mpv
     command -v mpv >/dev/null 2>&1 || die "mpv is still missing after the install step."
@@ -96,7 +98,9 @@ main() {
     # tmp is not local: the EXIT trap runs after main has returned.
     tmp=$(mktemp -d "$APP_DIR/.install.XXXXXX")
     trap 'rm -rf "$tmp"' EXIT
-    curl -fsSL -o "$tmp/$asset" "$RELEASES/download/$tag/$asset"
+    code=$(curl -sSL -o "$tmp/$asset" -w '%{http_code}' "$RELEASES/download/$tag/$asset") || true
+    [ "$code" != 404 ] || die "Release $tag has no Linux build yet, try again in a few minutes."
+    [ "$code" = 200 ] || die "Could not download $asset (HTTP $code)."
     curl -fsSL -o "$tmp/SHA256SUMS" "$RELEASES/download/$tag/SHA256SUMS"
     (cd "$tmp" && sha256sum --check --ignore-missing --quiet SHA256SUMS) ||
         die "Checksum mismatch for $asset. Nothing was changed; try again later."

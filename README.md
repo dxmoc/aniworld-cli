@@ -40,8 +40,10 @@
   of stalling the player.
 - **mpv only**: streaming, no downloads. mpv shows `Series – S01E03 – Episode title` as the title.
 - **Update hint**: on every start it checks GitHub for a newer release and offers
-  to update with the install script you used, otherwise `cargo install` (with
-  `--no-menu` it prints the command instead).
+  to update with the install script you used, or with `cargo install` if you
+  installed with Cargo (with `--no-menu` it prints the command instead). A
+  release build you unpacked yourself only gets a notice with a link to the
+  releases page; nothing runs.
   The check waits at most 1.5 seconds; when GitHub is slow, offline or
   rate-limited it quietly uses the last known release. It is skipped when the output is not
   a terminal and for Nix installs.
@@ -68,8 +70,9 @@ pacman and zypper (on NixOS it uses your Nix profile, see [With Nix](#1-aniworld
 `aniworld-cli-linux-<arch>.tar.gz` (a static build with fzf) from the latest
 release, checks it against `SHA256SUMS` and unpacks it into `~/.local/share/aniworld-cli` (or
 `$XDG_DATA_HOME/aniworld-cli`) with a link in `~/.local/bin`. The Windows
-script unpacks `aniworld-cli-windows.zip` from the latest release (aniworld-cli
-with fzf and mpv) to `%LOCALAPPDATA%\aniworld-cli` and adds it to your `PATH`.
+script downloads `aniworld-cli-windows.zip` from the latest release (aniworld-cli
+with fzf and mpv), checks it the same way, unpacks it to `%LOCALAPPDATA%\aniworld-cli`
+and adds that to your `PATH`.
 Windows may warn about an unknown publisher because the exe is not signed.
 
 To uninstall, delete `~/.local/share/aniworld-cli` (or `$XDG_DATA_HOME/aniworld-cli`)
@@ -83,8 +86,9 @@ Versions up to 0.4.1 were written in Python. If you installed with `install.sh`
 or `install.ps1`, there is nothing to do: the update prompt, or running the
 install command again, replaces the old install, and your watch history and
 login stay. If you installed with pipx or pip, remove that first, since the Rust
-version is not a Python package: `pipx uninstall aniworld-cli` (or
-`pip uninstall aniworld-cli`), then use the quick install above or `cargo install`.
+version is not a Python package (the update prompt of the Python version fails
+for these): `pipx uninstall aniworld-cli` (or `pip uninstall aniworld-cli`), then
+use the quick install above or `cargo install`.
 
 ### Manual install
 
@@ -100,6 +104,7 @@ cargo install --locked --git https://github.com/dxmoc/aniworld-cli
 
 Or take a build from the [releases page](https://github.com/dxmoc/aniworld-cli/releases/latest)
 and unpack it anywhere; it brings its own fzf, keep that next to `aniworld-cli`.
+It tells you when a new release is out; update by unpacking that one the same way.
 
 With Nix (flakes enabled; mpv and fzf come along). Try it without installing:
 
@@ -243,6 +248,7 @@ aniworld-cli "frieren" --anime4k a-fast
 | `ANIWORLD_STATE_DIR` | where resume and watchlist data (and the update-check cache) is stored |
 | `ANIWORLD_BASE_URL` | override the site URL |
 | `ANIWORLD_UA` | custom User-Agent |
+| `HTTPS_PROXY`, `HTTP_PROXY` | send aniworld-cli's requests through this proxy, e.g. `http://127.0.0.1:8080`; on Windows the system proxy works too |
 
 Resume and watchlist data lives in `state.json` (the login token in `token`
 beside it) under `%APPDATA%\aniworld-cli` on Windows and `~/.config/aniworld-cli` (or

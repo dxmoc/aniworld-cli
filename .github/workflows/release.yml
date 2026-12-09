@@ -7,7 +7,7 @@ on:
   workflow_dispatch: # builds and tests all assets without releasing
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -116,9 +116,12 @@ jobs:
           New-Item -ItemType Directory pkg | Out-Null
           Copy-Item target\release\aniworld-cli.exe, LICENSE, packaging\LICENSE-fzf, assets\anime4k\THIRD-PARTY.md pkg
           Expand-Archive "fzf-$env:FZF_VERSION-windows_amd64.zip" pkg
-          # Pinned: a new mpv only ships after its live playback was checked here.
+          # Pinned: a new mpv only ships after its live playback was checked here. To bump
+          # it, take the sha256 from the asset's digest: gh api repos/mpv-player/mpv/releases/tags/<tag>
           $tag = 'v0.41.0'
-          gh release download $tag -R mpv-player/mpv --pattern "mpv-*-x86_64-pc-windows-msvc.zip" --output mpv.zip
+          $sha256 = '4e197f729f5071c6772f35fffd96e0f36e3e8a044bd9479b136bb09b7c6a80ff'
+          gh release download $tag -R mpv-player/mpv --pattern "mpv-$tag-x86_64-pc-windows-msvc.zip" --output mpv.zip
+          if ((Get-FileHash mpv.zip -Algorithm SHA256).Hash -ne $sha256) { throw 'mpv.zip does not match the pinned sha256' }
           Expand-Archive mpv.zip pkg\mpv
           Remove-Item pkg\mpv\mpv.pdb  # 230 MB of debug symbols
           "mpv $tag for Windows, unchanged from https://github.com/mpv-player/mpv/releases/tag/$tag (source code there)" | Out-File -Encoding ascii pkg\mpv\SOURCE.txt
@@ -129,11 +132,13 @@ jobs:
           # The PyInstaller layout of the Python version, which install.ps1 replaces.
           $dir = Join-Path $env:LOCALAPPDATA 'aniworld-cli'
           New-Item -ItemType Directory -Force "$dir\_internal" | Out-Null
+          "$((Get-FileHash aniworld-cli-windows.zip).Hash.ToLower())  aniworld-cli-windows.zip" | Out-File -Encoding ascii SHA256SUMS
           Start-Process python -ArgumentList '-m', 'http.server', '8765' -WindowStyle Hidden
           Start-Sleep 2
-          (Get-Content -Raw install.ps1) -replace 'https://github\.com/\S+\.zip', 'http://127.0.0.1:8765/aniworld-cli-windows.zip' | Invoke-Expression
+          (Get-Content -Raw install.ps1) -replace 'https://github\.com/\S+/latest/download', 'http://127.0.0.1:8765' | Invoke-Expression
           aniworld-cli --version
           if (Test-Path "$dir\_internal") { throw 'the old _internal folder is still there' }
+          if ((Test-Path "$dir.new") -or (Test-Path "$dir.old")) { throw 'a .new or .old folder is left over' }
           & "$dir\mpv\mpv.exe" --version
           $out = "a`nb" | & "$dir\fzf.exe" --filter b
           if ($out -ne 'b') { throw "bundled fzf failed: $out" }
@@ -159,6 +164,8 @@ jobs:
     needs: [linux, windows]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - uses: actions/download-artifact@v8
