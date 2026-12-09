@@ -26,6 +26,17 @@ if active == "off" and #mp.get_property_native("glsl-shaders", {}) > 0 then
     active = "" -- shaders from the user's own mpv config: none of ours is active
 end
 
+-- glsl-shaders only run on mpv's GPU outputs. Without a usable GPU (a VM, a
+-- software renderer) mpv falls back to wlshm, x11 or sdl, where they do nothing.
+local function no_gpu_note()
+    local vo = mp.get_property("current-vo")
+    if not vo or vo == "gpu" or vo == "gpu-next" or active == "off" or active == "" then
+        return ""
+    end
+    mp.msg.warn("Anime4K has no effect: mpv draws without a GPU (vo=" .. vo .. ")")
+    return "\n(no effect here: mpv draws without a GPU, vo=" .. vo .. ")"
+end
+
 local function apply(id)
     local preset = presets[index[id]]
     if not preset then
@@ -37,15 +48,24 @@ local function apply(id)
     end
     mp.set_property_native("glsl-shaders", paths)
     active = id
+    local note = no_gpu_note()
     local out = io.open(opts.state, "w")
     if out then
         out:write(id, "\n")
         out:close()
-        mp.osd_message(preset.label)
     else
-        mp.osd_message(preset.label .. "\n(could not save it for the next episode)")
+        note = note .. "\n(could not save it for the next episode)"
     end
+    mp.osd_message(preset.label .. note)
 end
+
+-- A remembered preset that cannot run should say so once the video output is up.
+mp.observe_property("current-vo", "string", function()
+    local note = no_gpu_note()
+    if note ~= "" then
+        mp.osd_message(presets[index[active]].label .. note, 5)
+    end
+end)
 
 local ok, input = pcall(require, "mp.input")
 

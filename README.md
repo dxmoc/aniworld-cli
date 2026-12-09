@@ -207,6 +207,10 @@ laptop iGPU). The pick applies at once and aniworld-cli remembers it for the
 next episodes. Direct keys as in the upstream instructions: **Ctrl+1** to
 **Ctrl+6** = A, B, C, AA, BB, CA (keeping Fast or HQ), **Ctrl+0** = off.
 
+Anime4K runs on the graphics card, through mpv's GPU output. Without one (a VM
+without GPU, a software renderer) mpv falls back to an output that cannot run
+shaders; the player then says "no effect here" next to the preset name.
+
 The list needs mpv 0.39 or newer (the Windows release ships 0.41); on older mpv
 Ctrl+a steps through the presets instead. Your own mpv config stays untouched:
 aniworld-cli adds one script with `--scripts-append`, and keys you bound
