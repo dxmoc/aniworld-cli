@@ -208,13 +208,6 @@ installs. `ANIWORLD_STATE_DIR` overrides it.
 aniworld.to shows no captcha to logged-in users. aniworld-cli can use your own
 account's login cookie; it does not solve or bypass the captcha.
 
-A login is required: aniworld.to puts a captcha in front of the hoster links for
-anonymous visitors, so without a token most episodes do not play. On the
-first start in a terminal without a saved token (or `ANIWORLD_TOKEN`),
-aniworld-cli asks for the token once with the same steps as `--login`, then
-goes on to the search. Without a token it exits. Scripts and pipes (no
-terminal) are not asked.
-
 1. Log in at https://aniworld.to in your browser.
 2. Open the developer tools and find the cookie `remember_token` for aniworld.to
    (German UI names in brackets):
