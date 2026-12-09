@@ -33,7 +33,7 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Tests (offline, against tests/fixtures)
-        run: cargo test --locked
+        run: cargo test --locked --no-fail-fast
 
       - name: Install mpv and fzf via Scoop (as in the README)
         if: runner.os == 'Windows'

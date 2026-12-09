@@ -150,6 +150,8 @@ pub fn mpv_args(dir: &Path, active: &str, state_file: &Path) -> Vec<String> {
 mod tests {
     use super::*;
 
+    // The XDG cases need Unix path rules ("/c" is not absolute on Windows).
+    #[cfg(unix)]
     #[test]
     fn default_dir_per_os() {
         let home = Path::new("/home/u");
