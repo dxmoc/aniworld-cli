@@ -49,3 +49,20 @@ pub struct Stream {
     pub url: String,
     pub headers: Vec<(String, String)>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn model_labels() {
+        let ep = Episode { series_slug: "s".into(), url: "u".into(), season: 1, number: 3, title: "X".into() };
+        assert_eq!(ep.label(), "S01E03 – X");
+        let movie = Episode { series_slug: "s".into(), url: "u".into(), season: 0, number: 2, title: String::new() };
+        assert_eq!(movie.label(), "Film 2");
+        let series = Series { title: "Naruto".into(), slug: "naruto".into(), url: "u".into() };
+        assert_eq!(series.title, "Naruto");
+        let h = Hoster { name: "VOE".into(), lang_key: 1, lang: "ger-dub".into(), redirect_url: "/redirect/1".into() };
+        assert_eq!(h.name, "VOE");
+    }
+}
