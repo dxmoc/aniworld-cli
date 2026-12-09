@@ -1,5 +1,5 @@
 {
-  description = "A Nix-flake-based Python development environment";
+  description = "Stream anime from aniworld.to in your terminal with mpv";
 
   inputs.nixpkgs.url = "https://flakehub.com/f/NixOS/nixpkgs/0.1"; # unstable Nixpkgs
 
@@ -25,49 +25,31 @@
           }
         );
 
-      pythonVersion = "3.13";
+      # Single source of truth for the version: Cargo.toml.
+      cargoToml = lib.importTOML ./Cargo.toml;
     in
     {
       packages = forEachSupportedSystem (
         { pkgs, system }:
         let
-          concatMajorMinor =
-            v:
-            lib.pipe v [
-              lib.versions.splitVersion
-              (lib.sublist 0 2)
-              lib.concatStrings
-            ];
-
-          python = pkgs."python${concatMajorMinor pythonVersion}";
-
-          pyprojectToml = builtins.fromTOML (builtins.readFile ./pyproject.toml);
-
-          aniworld-cli-unwrapped = python.pkgs.buildPythonApplication {
-            pname = "aniworld-cli";
-            version = pyprojectToml.project.version;
-            pyproject = true;
-
+          aniworld-cli = pkgs.rustPlatform.buildRustPackage {
+            pname = cargoToml.package.name;
+            inherit (cargoToml.package) version;
             src = ./.;
+            cargoLock.lockFile = ./Cargo.lock;
 
-            build-system = with python.pkgs; [ setuptools ];
-
-            dependencies = with python.pkgs; [
-              requests
-              beautifulsoup4
-              iterfzf
-            ];
-
-            pythonImportsCheck = [ "aniworld_cli" ];
-          };
-          aniworld-cli = pkgs.symlinkJoin {
-            name = "aniworld-cli";
-            paths = [ aniworld-cli-unwrapped ];
-            buildInputs = [ pkgs.makeWrapper ];
-            postBuild = ''
+            # mpv and fzf are run as programs, so they go on its PATH.
+            nativeBuildInputs = [ pkgs.makeWrapper ];
+            postInstall = ''
               wrapProgram $out/bin/aniworld-cli \
-                --suffix PATH : ${lib.makeBinPath [ pkgs.mpv pkgs.fzf ]}
+                --suffix PATH : ${
+                  lib.makeBinPath [
+                    pkgs.mpv
+                    pkgs.fzf
+                  ]
+                }
             '';
+
             meta.mainProgram = "aniworld-cli";
           };
         in
@@ -90,43 +72,15 @@
 
       devShells = forEachSupportedSystem (
         { pkgs, system }:
-        let
-          concatMajorMinor =
-            v:
-            lib.pipe v [
-              lib.versions.splitVersion
-              (lib.sublist 0 2)
-              lib.concatStrings
-            ];
-
-          python = pkgs."python${concatMajorMinor pythonVersion}";
-        in
         {
-          default = pkgs.mkShellNoCC {
-            venvDir = ".venv";
-
-            postShellHook = ''
-              venvVersionWarn() {
-              	local venvVersion
-              	venvVersion="$("$venvDir/bin/python" -c 'import platform; print(platform.python_version())')"
-
-              	[[ "$venvVersion" == "${python.version}" ]] && return
-
-              	cat <<EOF
-              Warning: Python version mismatch: [$venvVersion (venv)] != [${python.version}]
-                       Delete '$venvDir' and reload to rebuild for version ${python.version}
-              EOF
-              }
-
-              venvVersionWarn
-            '';
-
-            packages =
-              (with python.pkgs; [
-                venvShellHook
-                pip
-              ])
-              ++ [ self.formatter.${system} ];
+          default = pkgs.mkShell {
+            packages = with pkgs; [
+              cargo
+              rustc
+              clippy
+              rustfmt
+              self.formatter.${system}
+            ];
           };
         }
       );

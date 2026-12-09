@@ -5,77 +5,54 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_call: # release.yml runs these before it builds anything
+
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
   test:
-    # setup-python has no Python 3.9 build for Ubuntu 26.04, which ubuntu-latest moves to.
-    runs-on: ${{ matrix.python-version == '3.9' && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+        os: [ubuntu-latest, windows-latest]
 
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python-version }}
+      - run: rustup component add clippy rustfmt
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pytest
+      - name: Format
+        # rustfmt ignores cfg attributes, so one OS checks every file.
+        if: runner.os == 'Linux'
+        run: cargo fmt --check
 
-      - name: Run tests
-        run: python -m pytest -q
-  windows:
-    runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.9", "3.14"]
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
 
-    steps:
-      - uses: actions/checkout@v7
+      - name: Tests (offline, against tests/fixtures)
+        run: cargo test --locked
 
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Install the package
-        run: |
-          python -m pip install --upgrade pip
-          pip install . pytest
-
-      - name: Run tests
-        run: python -m pytest -q
-
-      - name: Bundled fzf.exe works
-        run: >
-          python -c "import subprocess; from iterfzf import BUNDLED_EXECUTABLE as f;
-          assert f.exists(), f;
-          out = subprocess.run([str(f), '--filter', 'b'], input='a\nb\n', capture_output=True, text=True, check=True).stdout;
-          assert out.strip() == 'b', out"
-
-      - name: CLI starts
-        run: aniworld-cli --version
-
-      - name: Install mpv via Scoop (as in the README)
+      - name: Install mpv and fzf via Scoop (as in the README)
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
           Invoke-Expression "& {$(Invoke-RestMethod get.scoop.sh)} -RunAsAdmin"
           scoop bucket add extras
-          scoop install mpv
-          # Scoop adds mpv's folder to the user PATH (no shim); later steps need it too.
+          scoop install mpv fzf
+          # Scoop puts these on the user PATH, which later steps do not see.
           Add-Content $env:GITHUB_PATH "$env:USERPROFILE\scoop\apps\mpv\current"
+          Add-Content $env:GITHUB_PATH "$env:USERPROFILE\scoop\apps\fzf\current"
 
       - name: Live playback, 5 s without window
+        if: runner.os == 'Windows'
         # aniworld.to may block GitHub's IP ranges, which says nothing about the code.
         continue-on-error: true
+        timeout-minutes: 4
+        shell: pwsh
         run: |
           # Scoop's mpv only reads portable_config next to mpv.exe.
           "vo=null`nao=null`nend=5" | Out-File -Encoding ascii "$env:USERPROFILE\scoop\apps\mpv\current\portable_config\mpv.conf"
-          aniworld-cli frieren --no-menu --episode 1-1
+          cargo run --locked -- frieren --no-menu --episode 1-1

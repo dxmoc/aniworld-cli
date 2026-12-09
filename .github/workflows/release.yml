@@ -4,82 +4,141 @@ on:
   push:
     tags:
       - "v*"
-  workflow_dispatch: # builds and tests the Windows zip without releasing
+  workflow_dispatch: # builds and tests all assets without releasing
 
 permissions:
   contents: write
 
+env:
+  CARGO_TERM_COLOR: always
+  # Pinned: the archives ship this fzf. To bump it, change the version and put
+  # the new release's fzf_<version>_checksums.txt into packaging/.
+  FZF_VERSION: "0.67.0"
+
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tag matches the Cargo.toml version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::Tag $GITHUB_REF_NAME, but Cargo.toml says $version"; exit 1; }
+
   test:
-    # setup-python has no Python 3.9 build for Ubuntu 26.04, which ubuntu-latest moves to.
-    runs-on: ${{ matrix.python-version == '3.9' && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    uses: ./.github/workflows/tests.yml
+
+  linux:
+    needs: [version, test]
+    name: ${{ matrix.asset }}
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+        include:
+          - { os: ubuntu-latest,    target: x86_64-unknown-linux-musl,  fzf: linux_amd64, asset: aniworld-cli-linux-x86_64 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, fzf: linux_arm64, asset: aniworld-cli-linux-arm64 }
 
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Install dependencies
+      - name: Build aniworld-cli (static, musl)
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pytest
+          sudo apt-get update && sudo apt-get install -y musl-tools
+          rustup target add ${{ matrix.target }}
+          cargo build --release --locked --target ${{ matrix.target }}
 
-      - name: Run tests
-        run: python -m pytest -q
+      - name: Download fzf (official release build, checksum pinned in packaging/)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "v$FZF_VERSION" -R junegunn/fzf --pattern "fzf-$FZF_VERSION-${{ matrix.fzf }}.tar.gz"
+          sha256sum --check --ignore-missing "packaging/fzf_${FZF_VERSION}_checksums.txt"
 
-  windows-zip:
-    needs: test
+      - name: Package
+        run: |
+          mkdir pkg
+          tar -xzf "fzf-$FZF_VERSION-${{ matrix.fzf }}.tar.gz" -C pkg fzf
+          cp target/${{ matrix.target }}/release/aniworld-cli LICENSE packaging/LICENSE-fzf assets/anime4k/THIRD-PARTY.md pkg/
+          # Owned by root in the archive, not by the runner's uid, for installs as root.
+          tar --owner=0 --group=0 -czf ${{ matrix.asset }}.tar.gz -C pkg aniworld-cli fzf LICENSE LICENSE-fzf THIRD-PARTY.md
+
+      - name: Install with install.sh and run
+        run: |
+          # An install of the Python version, which install.sh replaces.
+          app="$HOME/.local/share/aniworld-cli"
+          mkdir -p "$app/venv/bin" ~/.local/bin
+          ln -s "$app/venv/bin/aniworld-cli" ~/.local/bin/aniworld-cli
+          mkdir -p fake/download/v0.0.0
+          cp ${{ matrix.asset }}.tar.gz fake/download/v0.0.0/
+          (cd fake/download/v0.0.0 && sha256sum ${{ matrix.asset }}.tar.gz > SHA256SUMS)
+          python3 packaging/fake-release.py fake &
+          sleep 2
+          sed 's|^RELEASES=.*|RELEASES=http://127.0.0.1:8765|' install.sh | bash
+          ~/.local/bin/aniworld-cli --version
+          [ "$(readlink ~/.local/bin/aniworld-cli)" = "$app/aniworld-cli" ]
+          [ ! -e "$app/venv" ]
+          out=$(printf 'a\nb\n' | "$app/fzf" --filter b)
+          [ "$out" = b ] || { echo "::error::bundled fzf failed: $out"; exit 1; }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}.tar.gz
+
+  windows:
+    needs: [version, test]
     runs-on: windows-latest
 
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-
       - name: Build aniworld-cli.exe
-        run: |
-          python -m pip install --upgrade pip
-          pip install . pyinstaller
-          # PyInstaller needs a plain script; __main__.py uses relative imports.
-          "import sys`nfrom aniworld_cli.__main__ import main`nsys.exit(main())" | Out-File -Encoding ascii launcher.py
-          pyinstaller --noconfirm --console --name aniworld-cli --collect-all iterfzf --collect-data aniworld_cli.shaders launcher.py
+        env:
+          # Link the C runtime statically: a fresh Windows has no VCRUNTIME140.dll.
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo build --release --locked
 
-      - name: Add mpv (official release build, the one Scoop installs)
+      - name: Download fzf (official release build, checksum pinned in packaging/)
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh release download "v$FZF_VERSION" -R junegunn/fzf --pattern "fzf-$FZF_VERSION-windows_amd64.zip"
+          sha256sum --check --ignore-missing "packaging/fzf_${FZF_VERSION}_checksums.txt"
+
+      - name: Package with fzf and mpv (official release build, the one Scoop installs)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory pkg | Out-Null
+          Copy-Item target\release\aniworld-cli.exe, LICENSE, packaging\LICENSE-fzf, assets\anime4k\THIRD-PARTY.md pkg
+          Expand-Archive "fzf-$env:FZF_VERSION-windows_amd64.zip" pkg
           # Pinned: a new mpv only ships after its live playback was checked here.
           $tag = 'v0.41.0'
           gh release download $tag -R mpv-player/mpv --pattern "mpv-*-x86_64-pc-windows-msvc.zip" --output mpv.zip
-          Expand-Archive mpv.zip dist\aniworld-cli\mpv
-          Remove-Item dist\aniworld-cli\mpv\mpv.pdb  # 230 MB of debug symbols
-          "mpv $tag for Windows, unchanged from https://github.com/mpv-player/mpv/releases/tag/$tag (source code there)" | Out-File -Encoding ascii dist\aniworld-cli\mpv\SOURCE.txt
-          Compress-Archive -Path dist\aniworld-cli\* -DestinationPath aniworld-cli-windows.zip
+          Expand-Archive mpv.zip pkg\mpv
+          Remove-Item pkg\mpv\mpv.pdb  # 230 MB of debug symbols
+          "mpv $tag for Windows, unchanged from https://github.com/mpv-player/mpv/releases/tag/$tag (source code there)" | Out-File -Encoding ascii pkg\mpv\SOURCE.txt
+          Compress-Archive -Path pkg\* -DestinationPath aniworld-cli-windows.zip
 
       - name: Install with install.ps1 and run
         run: |
+          # The PyInstaller layout of the Python version, which install.ps1 replaces.
+          $dir = Join-Path $env:LOCALAPPDATA 'aniworld-cli'
+          New-Item -ItemType Directory -Force "$dir\_internal" | Out-Null
           Start-Process python -ArgumentList '-m', 'http.server', '8765' -WindowStyle Hidden
           Start-Sleep 2
           (Get-Content -Raw install.ps1) -replace 'https://github\.com/\S+\.zip', 'http://127.0.0.1:8765/aniworld-cli-windows.zip' | Invoke-Expression
           aniworld-cli --version
-          $dir = Join-Path $env:LOCALAPPDATA 'aniworld-cli'
+          if (Test-Path "$dir\_internal") { throw 'the old _internal folder is still there' }
           & "$dir\mpv\mpv.exe" --version
-          $fzf = Get-ChildItem $dir -Recurse -Filter fzf.exe | Select-Object -First 1
-          $out = "a`nb" | & $fzf.FullName --filter b
+          $out = "a`nb" | & "$dir\fzf.exe" --filter b
           if ($out -ne 'b') { throw "bundled fzf failed: $out" }
 
-      - name: Live playback with the bundled mpv, 5 s without window
+      - name: Live playback with the bundled mpv and fzf, 5 s without window
         # aniworld.to may block GitHub's IP ranges, which says nothing about the code.
         continue-on-error: true
         timeout-minutes: 4
@@ -97,33 +156,20 @@ jobs:
           path: aniworld-cli-windows.zip
 
   release:
-    needs: [test, windows-zip]
+    needs: [linux, windows]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-
-      - name: Build distribution
-        run: |
-          python -m pip install --upgrade pip build
-          python -m build
-
       - uses: actions/download-artifact@v8
         with:
-          name: windows-zip
           path: dist
+          merge-multiple: true
 
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "$GITHUB_REF_NAME"
-          --title "$GITHUB_REF_NAME"
-          --generate-notes
-          dist/*
+        run: |
+          cd dist
+          sha256sum aniworld-cli-* > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes aniworld-cli-* SHA256SUMS

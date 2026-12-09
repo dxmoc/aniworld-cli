@@ -1,0 +1,2 @@
+# Byte for byte the file from the fzf release; sha256sum in Git Bash on Windows cannot read CRLF.
+packaging/fzf_*_checksums.txt -text
