@@ -1,7 +1,10 @@
-"""Anime4K shader presets, shipped with the package.
+"""Anime4K presets and the mpv switcher script, shipped with the package.
 
-Opt-in only: without ``--anime4k`` nothing here is used, no ``--config-dir`` is
-passed to mpv, and the user's own ``~/.config/mpv`` keeps doing what it does.
+``presets.json`` is the one preset table: this module reads it for
+``--anime4k`` and the start preset, ``aniworld_anime4k.lua`` reads it inside
+mpv for Ctrl+a. Chains and labels follow bloc97/Anime4K's mpv instructions and
+Jellyfin MPV Shim. Nothing touches the user's own mpv config: the script comes
+in through ``--scripts-append`` and its key bindings yield to the user's.
 
 The ``.glsl`` files next to this file are unmodified [bloc97/Anime4K] (MIT) --
 see ``THIRD-PARTY.md``. They are read straight from the installed package, so a
@@ -10,70 +13,31 @@ wheel and a PyInstaller bundle need them as package data.
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
-#: clang-format off
-PRESETS: dict[str, list[str]] = {
-    "off": [],
-    # Artifact removal only: cheapest, and what these streams need most
-    # (720p at ~1.2 Mbit).
-    "restore": ["Anime4K_Clamp_Highlights.glsl", "Anime4K_Restore_CNN_M.glsl"],
-    # Softer variant for very blocky sources where the sharp restore goes waxy.
-    "gentle": ["Anime4K_Clamp_Highlights.glsl", "Anime4K_Restore_CNN_Soft_M.glsl"],
-    # bloc97's Mode A (HQ): restore + 2x upscale, downscale-safe on hi-dpi output.
-    "a": [
-        "Anime4K_Clamp_Highlights.glsl",
-        "Anime4K_Restore_CNN_VL.glsl",
-        "Anime4K_Upscale_CNN_x2_VL.glsl",
-        "Anime4K_AutoDownscalePre_x2.glsl",
-        "Anime4K_AutoDownscalePre_x4.glsl",
-        "Anime4K_Upscale_CNN_x2_M.glsl",
-    ],
-    # Mode A on the small CNNs: roughly a third of the GPU cost.
-    "fast": [
-        "Anime4K_Clamp_Highlights.glsl",
-        "Anime4K_Restore_CNN_S.glsl",
-        "Anime4K_Upscale_CNN_x2_S.glsl",
-        "Anime4K_AutoDownscalePre_x2.glsl",
-        "Anime4K_AutoDownscalePre_x4.glsl",
-        "Anime4K_Upscale_CNN_x2_S.glsl",
-    ],
-    # Upscale only: no restoration. Named by what it does, because it is not
-    # bloc97's Mode B (that one is Restore_CNN_Soft + upscale).
-    "upscale": [
-        "Anime4K_Clamp_Highlights.glsl",
-        "Anime4K_Upscale_CNN_x2_M.glsl",
-        "Anime4K_AutoDownscalePre_x2.glsl",
-        "Anime4K_AutoDownscalePre_x4.glsl",
-        "Anime4K_Upscale_CNN_x2_S.glsl",
-    ],
-    # Denoise + deblur, no upscale at all: also not bloc97's Mode C
-    # (Upscale_Denoise + upscale), so it is named by its effect instead of a
-    # mode letter.
-    "denoise": [
-        "Anime4K_Clamp_Highlights.glsl",
-        "Anime4K_Denoise_Bilateral_Mean.glsl",
-        "Anime4K_Deblur_DoG.glsl",
-    ],
-}
-#: clang-format on
-
-#: One line per preset, shown in ``--help`` next to the flag.
-HINTS: dict[str, str] = {
-    "off": "no shaders (default)",
-    "restore": "repair blocky lines only - cheapest",
-    "gentle": "softer repair for very blocky sources",
-    "fast": "Mode A on the small CNNs - about a third of the GPU cost of 'a'",
-    "a": "Mode A - restore + 2x upscale, heaviest; drops frames on an iGPU",
-    "upscale": "upscale only, no repair - cheapest way to sharpen",
-    "denoise": "denoise + deblur, no upscale",
-}
+SCRIPT_NAME = "aniworld_anime4k"
 
 
 def shader_dir() -> Path:
-    """Directory holding the shipped ``.glsl`` files."""
+    """Directory holding the shipped ``.glsl`` files, the table and the script."""
     return Path(__file__).parent
+
+
+def _load_table() -> list[dict]:
+    try:
+        return json.loads((shader_dir() / "presets.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        # A bundle without the package data: keep the CLI usable, missing_files() reports it.
+        return [{"id": "off", "label": "None (Disabled)", "shaders": []}]
+
+
+_TABLE = _load_table()
+#: Preset id -> shader file names, in menu order.
+PRESETS: dict[str, list[str]] = {p["id"]: p["shaders"] for p in _TABLE}
+#: Preset id -> label shown in mpv.
+LABELS: dict[str, str] = {p["id"]: p["label"] for p in _TABLE}
 
 
 def files(preset: str) -> list[str]:
@@ -91,9 +55,37 @@ def glsl_value(preset: str) -> str:
     return os.pathsep.join(str(base / name) for name in files(preset))
 
 
-def missing_files(preset: str) -> list[str]:
-    """Shipped presets should always resolve; a frozen build without the data
-    can lose them, and that is worth a clear error instead of a silent fallback.
-    """
+def missing_files() -> list[str]:
+    """Shipped files that are not there: a frozen build can lose its package data."""
+    names = {"presets.json", f"{SCRIPT_NAME}.lua"}
+    names.update(name for chain in PRESETS.values() for name in chain)
     base = shader_dir()
-    return [name for name in files(preset) if not (base / name).is_file()]
+    return sorted(name for name in names if not (base / name).is_file())
+
+
+def start_preset(flag: str | None, state_file: Path) -> str:
+    """``--anime4k`` if given, else the preset last picked in mpv, else ``off``."""
+    if flag:
+        return flag
+    try:
+        remembered = state_file.read_text(encoding="utf-8").strip()
+    except OSError:
+        return "off"
+    return remembered if remembered in PRESETS else "off"
+
+
+def mpv_args(active: str, state_file: Path) -> list[str]:
+    """Start with ``active``'s shaders and load the switcher that writes ``state_file``."""
+    try:
+        state_file.parent.mkdir(parents=True, exist_ok=True)  # the script only writes the file
+    except OSError:
+        pass  # the switch still works, only the choice is not kept
+    args = [f"--glsl-shaders={glsl_value(active)}"] if active != "off" else []
+    base = shader_dir()
+    opt = f"--script-opts-append={SCRIPT_NAME}"
+    return args + [
+        f"--scripts-append={base / (SCRIPT_NAME + '.lua')}",
+        f"{opt}-dir={base}",
+        f"{opt}-state={state_file}",
+        f"{opt}-active={active}",
+    ]

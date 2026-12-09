@@ -179,7 +179,7 @@ Menus with a single entry, such as a series with one season, are skipped.
 | `--hoster LIST` | hoster priority, comma-separated, e.g. `Vidmoly,VOE` |
 | `--player PATH` | path to mpv (default: the mpv bundled with the Windows release, otherwise from `PATH`) |
 | `--mpv-args ARGS` | extra mpv arguments in one string, e.g. `--mpv-args "--geometry=1280x720 --mute=yes"` |
-| `--anime4k PRESET` | opt-in Anime4K shaders for mpv, off by default (see below) |
+| `--anime4k PRESET` | start with this Anime4K preset; Ctrl+a in mpv picks one too (see below) |
 | `--login` | save your aniworld.to login token (see [Log in](#log-in-fixes-the-captcha)) |
 | `--logout` | delete the saved login token |
 | `--debug` | print the stream URL and headers instead of starting mpv; shows full tracebacks |
@@ -188,35 +188,39 @@ Menus with a single entry, such as a series with one season, are skipped.
 Language tokens: `ger-dub` (German dub), `ger-sub` (German subtitles),
 `eng-sub` (English subtitles). Default order: `ger-dub,ger-sub,eng-sub`.
 
-### Anime4K shaders (opt-in)
+### Anime4K in the player
 
-`--anime4k PRESET` hands a bundled [Anime4K](https://github.com/bloc97/Anime4K)
-shader chain to mpv as `--glsl-shaders`. It is off unless you ask for it, and it
-does not change your mpv setup: no `--config-dir`, no bundled `mpv.conf`, no
-scripts, your own `~/.config/mpv` keeps working as before.
+Press **Ctrl+a** while an episode plays to pick an
+[Anime4K](https://github.com/bloc97/Anime4K) upscaler from a list, with the modes
+from the official Anime4K instructions:
 
-| Preset | What it does |
+| Preset | For |
 |---|---|
-| `off` | nothing (the default) |
-| `restore` | repair blocky lines only — cheapest, made for 720p sources |
-| `gentle` | softer repair for very blocky sources |
-| `fast` | Mode A on the small CNNs — about a third of the GPU cost of `a` |
-| `a` | Mode A — repair + 2x upscale, heaviest; drops frames on an iGPU |
-| `upscale` | upscale only, no repair — cheapest way to sharpen a soft source |
-| `denoise` | denoise + deblur, no upscale |
+| None (Disabled) | the default |
+| Anime4K A | very blurry or compressed sources |
+| Anime4K B | blurry sources with ringing |
+| Anime4K C | crisp, sharp sources |
+| Anime4K AA, BB, CA | the same with a second restore pass |
 
-`upscale` and `denoise` are named after what they do instead of borrowing a
-mode letter: upstream Mode B is `Restore_CNN_Soft` + upscale and Mode C is
-`Upscale_Denoise_CNN_x2` + upscale, and neither chain is shipped here.
+Each comes as **Fast** (most GPUs) and **HQ** (strong GPUs; drops frames on a
+laptop iGPU). The pick applies at once and aniworld-cli remembers it for the
+next episodes. Direct keys as in the upstream instructions: **Ctrl+1** to
+**Ctrl+6** = A, B, C, AA, BB, CA (keeping Fast or HQ), **Ctrl+0** = off.
+
+The list needs mpv 0.39 or newer (the Windows release ships 0.41); on older mpv
+Ctrl+a steps through the presets instead. Your own mpv config stays untouched:
+aniworld-cli adds one script with `--scripts-append`, and keys you bound
+yourself win. To move the list to another key, put
+`Alt+a script-binding aniworld_anime4k/menu` in your `input.conf`.
+
+`--anime4k PRESET` starts one run with a preset instead of the remembered one
+(`off`, `a-fast` ... `ca-fast`, `a-hq` ... `ca-hq`):
 
 ```bash
-aniworld-cli "frieren" --anime4k fast
+aniworld-cli "frieren" --anime4k a-fast
 ```
 
-Nothing is chosen automatically: a 1080p source gains little from a 2x chain, and
-a laptop iGPU will drop frames on `a`. Combine with `--mpv-args` freely; the
-shaders come first, your arguments after, so mpv's last-wins rule gives you the
-final say.
+`--mpv-args` comes last, so mpv's last-wins rule still gives you the final say.
 
 ### Environment variables
 

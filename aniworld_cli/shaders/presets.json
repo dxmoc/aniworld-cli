@@ -1,0 +1,153 @@
+[
+  {
+    "id": "off",
+    "label": "None (Disabled)",
+    "shaders": []
+  },
+  {
+    "id": "a-fast",
+    "label": "Anime4K A (Fast) - For Very Blurry/Compressed",
+    "shaders": [
+      "Anime4K_Clamp_Highlights.glsl",
+      "Anime4K_Restore_CNN_M.glsl",
+      "Anime4K_Upscale_CNN_x2_M.glsl",
+      "Anime4K_AutoDownscalePre_x2.glsl",
+      "Anime4K_AutoDownscalePre_x4.glsl",
+      "Anime4K_Upscale_CNN_x2_S.glsl"
+    ]
+  },
+  {
+    "id": "b-fast",
+    "label": "Anime4K B (Fast) - For Blurry/Ringing",
+    "shaders": [
+      "Anime4K_Clamp_Highlights.glsl",
+      "Anime4K_Restore_CNN_Soft_M.glsl",
+      "Anime4K_Upscale_CNN_x2_M.glsl",
+      "Anime4K_AutoDownscalePre_x2.glsl",
+      "Anime4K_AutoDownscalePre_x4.glsl",
+      "Anime4K_Upscale_CNN_x2_S.glsl"
+    ]
+  },
+  {
+    "id": "c-fast",
+    "label": "Anime4K C (Fast) - For Crisp/Sharp",
+    "shaders": [
+      "Anime4K_Clamp_Highlights.glsl",
+      "Anime4K_Upscale_Denoise_CNN_x2_M.glsl",
+      "Anime4K_AutoDownscalePre_x2.glsl",
+      "Anime4K_AutoDownscalePre_x4.glsl",
+      "Anime4K_Upscale_CNN_x2_S.glsl"
+    ]
+  },
+  {
+    "id": "aa-fast",
+    "label": "Anime4K AA (Fast) - For Very Blurry/Compressed",
+    "shaders": [
+      "Anime4K_Clamp_Highlights.glsl",
+      "Anime4K_Restore_CNN_M.glsl",
+      "Anime4K_Upscale_CNN_x2_M.glsl",
+      "Anime4K_AutoDownscalePre_x2.glsl",
+      "Anime4K_AutoDownscalePre_x4.glsl",
+      "Anime4K_Restore_CNN_S.glsl",
+      "Anime4K_Upscale_CNN_x2_S.glsl"
+    ]
+  },
+  {
+    "id": "bb-fast",
+    "label": "Anime4K BB (Fast) - For Blurry/Ringing",
+    "shaders": [
+      "Anime4K_Clamp_Highlights.glsl",
+      "Anime4K_Restore_CNN_Soft_M.glsl",
+      "Anime4K_Upscale_CNN_x2_M.glsl",
+      "Anime4K_AutoDownscalePre_x2.glsl",
+      "Anime4K_AutoDownscalePre_x4.glsl",
+      "Anime4K_Restore_CNN_Soft_S.glsl",
+      "Anime4K_Upscale_CNN_x2_S.glsl"
+    ]
+  },
+  {
+    "id": "ca-fast",
+    "label": "Anime4K CA (Fast) - For Crisp/Sharp",
+    "shaders": [
+      "Anime4K_Clamp_Highlights.glsl",
+      "Anime4K_Upscale_Denoise_CNN_x2_M.glsl",
+      "Anime4K_AutoDownscalePre_x2.glsl",
+      "Anime4K_AutoDownscalePre_x4.glsl",
+      "Anime4K_Restore_CNN_S.glsl",
+      "Anime4K_Upscale_CNN_x2_S.glsl"
+    ]
+  },
+  {
+    "id": "a-hq",
+    "label": "Anime4K A (HQ) - For Very Blurry/Compressed",
+    "shaders": [
+      "Anime4K_Clamp_Highlights.glsl",
+      "Anime4K_Restore_CNN_VL.glsl",
+      "Anime4K_Upscale_CNN_x2_VL.glsl",
+      "Anime4K_AutoDownscalePre_x2.glsl",
+      "Anime4K_AutoDownscalePre_x4.glsl",
+      "Anime4K_Upscale_CNN_x2_M.glsl"
+    ]
+  },
+  {
+    "id": "b-hq",
+    "label": "Anime4K B (HQ) - For Blurry/Ringing",
+    "shaders": [
+      "Anime4K_Clamp_Highlights.glsl",
+      "Anime4K_Restore_CNN_Soft_VL.glsl",
+      "Anime4K_Upscale_CNN_x2_VL.glsl",
+      "Anime4K_AutoDownscalePre_x2.glsl",
+      "Anime4K_AutoDownscalePre_x4.glsl",
+      "Anime4K_Upscale_CNN_x2_M.glsl"
+    ]
+  },
+  {
+    "id": "c-hq",
+    "label": "Anime4K C (HQ) - For Crisp/Sharp",
+    "shaders": [
+      "Anime4K_Clamp_Highlights.glsl",
+      "Anime4K_Upscale_Denoise_CNN_x2_VL.glsl",
+      "Anime4K_AutoDownscalePre_x2.glsl",
+      "Anime4K_AutoDownscalePre_x4.glsl",
+      "Anime4K_Upscale_CNN_x2_M.glsl"
+    ]
+  },
+  {
+    "id": "aa-hq",
+    "label": "Anime4K AA (HQ) - For Very Blurry/Compressed",
+    "shaders": [
+      "Anime4K_Clamp_Highlights.glsl",
+      "Anime4K_Restore_CNN_VL.glsl",
+      "Anime4K_Upscale_CNN_x2_VL.glsl",
+      "Anime4K_AutoDownscalePre_x2.glsl",
+      "Anime4K_AutoDownscalePre_x4.glsl",
+      "Anime4K_Restore_CNN_M.glsl",
+      "Anime4K_Upscale_CNN_x2_M.glsl"
+    ]
+  },
+  {
+    "id": "bb-hq",
+    "label": "Anime4K BB (HQ) - For Blurry/Ringing",
+    "shaders": [
+      "Anime4K_Clamp_Highlights.glsl",
+      "Anime4K_Restore_CNN_Soft_VL.glsl",
+      "Anime4K_Upscale_CNN_x2_VL.glsl",
+      "Anime4K_AutoDownscalePre_x2.glsl",
+      "Anime4K_AutoDownscalePre_x4.glsl",
+      "Anime4K_Restore_CNN_Soft_M.glsl",
+      "Anime4K_Upscale_CNN_x2_M.glsl"
+    ]
+  },
+  {
+    "id": "ca-hq",
+    "label": "Anime4K CA (HQ) - For Crisp/Sharp",
+    "shaders": [
+      "Anime4K_Clamp_Highlights.glsl",
+      "Anime4K_Upscale_Denoise_CNN_x2_VL.glsl",
+      "Anime4K_AutoDownscalePre_x2.glsl",
+      "Anime4K_AutoDownscalePre_x4.glsl",
+      "Anime4K_Restore_CNN_M.glsl",
+      "Anime4K_Upscale_CNN_x2_M.glsl"
+    ]
+  }
+]

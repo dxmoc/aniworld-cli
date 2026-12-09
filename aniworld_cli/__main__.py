@@ -57,9 +57,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--anime4k",
         metavar="PRESET",
         choices=list(shaders.PRESETS),
-        help="opt-in Anime4K shaders, passed to mpv as --glsl-shaders. "
-        "Your own mpv config is not touched, nothing is enabled by default: "
-        + "; ".join(f"{name} = {hint}" for name, hint in shaders.HINTS.items()),
+        help="start with this Anime4K preset instead of the last one picked in mpv "
+        "(Ctrl+a in mpv lists them): " + ", ".join(shaders.PRESETS),
     )
     p.add_argument(
         "--debug",

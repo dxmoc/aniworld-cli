@@ -561,16 +561,18 @@ def play_stream(
 ) -> int:
     """Launch mpv, surfacing an error if it cannot start."""
     info(i18n.t("starting_player"))
+    from . import state
+
     extra: list[str] = []
-    preset = getattr(args, "anime4k", None)
-    if preset and preset != "off":
-        missing = shaders.missing_files(preset)
-        if missing:
-            # A frozen build without the package data, or a source install that
-            # did not ship it. Play anyway, but say the shaders are not active.
-            warn(i18n.t("shaders_missing", ", ".join(missing)))
-        else:
-            extra.append(f"--glsl-shaders={shaders.glsl_value(preset)}")
+    state_file = state._state_dir() / "anime4k"
+    active = shaders.start_preset(getattr(args, "anime4k", None), state_file)
+    missing = shaders.missing_files()
+    if not missing:
+        extra += shaders.mpv_args(active, state_file)
+    elif active != "off":
+        # A frozen build without the package data, or a source install that
+        # did not ship it. Play anyway, but say the shaders are not active.
+        warn(i18n.t("shaders_missing", ", ".join(missing)))
     # After the shaders, so mpv's last-wins rule leaves the final say here.
     extra.extend(player.split_args(getattr(args, "mpv_args", None)))
     try:
