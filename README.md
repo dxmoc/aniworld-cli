@@ -205,8 +205,12 @@ installs. `ANIWORLD_STATE_DIR` overrides it.
 
 ### Log in (fixes the captcha)
 
-aniworld.to shows no captcha to logged-in users. aniworld-cli can use your own
-account's login cookie; it does not solve or bypass the captcha.
+Logging in is optional: right now aniworld.to hands out the hoster links without a
+captcha. When it does put a captcha in front of them (it did for anonymous
+visitors, mostly on VPN and datacenter IPs), aniworld-cli opens the episode in
+your browser and points here. aniworld.to shows no captcha to logged-in users.
+aniworld-cli can use your own account's login cookie; it does not solve or
+bypass the captcha.
 
 1. Log in at https://aniworld.to in your browser.
 2. Open the developer tools and find the cookie `remember_token` for aniworld.to
@@ -247,7 +251,7 @@ again afterwards.
 | `fzf not found!` | Only happens when installed from source without the bundled fzf. Install fzf or use the release wheel. |
 | `All hosters failed to return a playable stream` | The hosters are down for this episode. The episode page is opened in your browser (or its URL printed when no browser is usable), the same way as for the captcha below. Try again later or pick another language with `--lang`. |
 | `The site did not return data (HTTP ...)` | Your IP is blocked by the site's bot protection. On a VPN, reconnect to a different server. |
-| `aniworld.to asked for a Cloudflare captcha` | The site now gates its hoster links behind a Cloudflare Turnstile check that only a real browser can pass; aniworld-cli does not solve it. The episode page is opened in your default browser so you can watch there (in `--auto` mode once, then auto mode stops). Without a usable browser (SSH, headless) only the URL is printed: open it on a machine with a browser. [Logging in](#log-in-fixes-the-captcha) avoids the captcha. |
+| `aniworld.to asked for a Cloudflare captcha` | The site can gate its hoster links behind a Cloudflare Turnstile check that only a real browser can pass; aniworld-cli does not solve it. The episode page is opened in your default browser so you can watch there (in `--auto` mode once, then auto mode stops). Without a usable browser (SSH, headless) only the URL is printed: open it on a machine with a browser. [Logging in](#log-in-fixes-the-captcha) avoids the captcha. |
 | `The site is behind a Cloudflare challenge` | The site is blocking automated access. An external [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) service can help (not included). |
 | Garbled characters on Windows | UTF-8 is forced automatically; on old consoles `chcp 65001` helps. |
 | No mpv window in WSL | WSL needs a GUI backend (WSLg on Windows 11). `--debug` still resolves the URL. |
