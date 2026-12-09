@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/dxmoc/aniworld-cli/actions/workflows/tests.yml"><img src="https://github.com/dxmoc/aniworld-cli/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
   <a href="https://github.com/dxmoc/aniworld-cli/releases/latest"><img src="https://img.shields.io/github/v/release/dxmoc/aniworld-cli" alt="release"></a>
-  <img src="https://img.shields.io/badge/python-3.9%2B-blue" alt="Python 3.9+">
+  <img src="https://img.shields.io/badge/rust-1.88%2B-orange" alt="Rust 1.88+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-green" alt="GPL-3.0-or-later"></a>
 </p>
 
@@ -23,7 +23,8 @@
 ## Features
 
 - **fzf menus like ani-cli**: type to filter, arrows to move, Enter to pick.
-  fzf ships with the `iterfzf` dependency, there is nothing extra to install.
+  fzf ships with the release builds and comes along with Nix, there is nothing
+  extra to install (only `cargo install` needs fzf on your `PATH`).
 - **Series, season (including movies), episode**, then a language menu when an
   episode offers more than one (German dub, German subtitles, English
   subtitles). Your language choice carries over to the next episodes.
@@ -38,8 +39,9 @@
   mpv starts, so a hoster that hands out dead (403) segments is skipped instead
   of stalling the player.
 - **mpv only**: streaming, no downloads. mpv shows `Series – S01E03 – Episode title` as the title.
-- **Update hint**: on every start it checks GitHub for a newer release and prints
-  the upgrade command (the install script you used, otherwise pipx or pip).
+- **Update hint**: on every start it checks GitHub for a newer release and offers
+  to update with the install script you used, otherwise `cargo install` (with
+  `--no-menu` it prints the command instead).
   The check waits at most 1.5 seconds; when GitHub is slow, offline or
   rate-limited it quietly uses the last known release. It is skipped when the output is not
   a terminal and for Nix installs.
@@ -48,53 +50,56 @@
 
 ### Quick install
 
-**Linux** (installs mpv, and Python if missing, with your package manager; asks
-for `sudo` when it needs to install something):
+**Linux** (x86_64 and arm64; installs mpv with your package manager if it is
+missing, asking for `sudo`):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/dxmoc/aniworld-cli/main/install.sh | bash
 ```
 
-**Windows** (PowerShell, no Python needed, mpv is included):
+**Windows** (PowerShell, mpv is included):
 
 ```powershell
 irm https://raw.githubusercontent.com/dxmoc/aniworld-cli/main/install.ps1 | iex
 ```
 
 Run the same command again to update. The Linux script supports apt, dnf,
-pacman and zypper (on NixOS it uses your Nix profile, see [With Nix](#1-aniworld-cli)) and installs into `~/.local/share/aniworld-cli` (or
+pacman and zypper (on NixOS it uses your Nix profile, see [With Nix](#1-aniworld-cli)). It downloads
+`aniworld-cli-linux-<arch>.tar.gz` (a static build with fzf) from the latest
+release, checks it against `SHA256SUMS` and unpacks it into `~/.local/share/aniworld-cli` (or
 `$XDG_DATA_HOME/aniworld-cli`) with a link in `~/.local/bin`. The Windows
 script unpacks `aniworld-cli-windows.zip` from the latest release (aniworld-cli
-with Python and mpv) to `%LOCALAPPDATA%\aniworld-cli` and adds it to your `PATH`.
+with fzf and mpv) to `%LOCALAPPDATA%\aniworld-cli` and adds it to your `PATH`.
 Windows may warn about an unknown publisher because the exe is not signed.
 
 To uninstall, delete `~/.local/share/aniworld-cli` (or `$XDG_DATA_HOME/aniworld-cli`)
 and `~/.local/bin/aniworld-cli` on Linux, or `%LOCALAPPDATA%\aniworld-cli` and its `PATH` entry on Windows.
+The Anime4K cache in `~/.cache/aniworld-cli` (Linux) and your watch history
+(see [Environment variables](#environment-variables)) stay until you delete them too.
+
+### Updating from the Python version
+
+Versions up to 0.4.1 were written in Python. If you installed with `install.sh`
+or `install.ps1`, there is nothing to do: the update prompt, or running the
+install command again, replaces the old install, and your watch history and
+login stay. If you installed with pipx or pip, remove that first, since the Rust
+version is not a Python package: `pipx uninstall aniworld-cli` (or
+`pip uninstall aniworld-cli`), then use the quick install above or `cargo install`.
 
 ### Manual install
 
-You need **Python 3.9+** and **[mpv](https://mpv.io/)** on your `PATH`.
+You need **[mpv](https://mpv.io/)** and **[fzf](https://github.com/junegunn/fzf)** on your `PATH`.
 
 #### 1. aniworld-cli
 
-With [pipx](https://pipx.pypa.io/) (recommended, keeps it in its own environment):
+With Cargo ([Rust](https://rustup.rs/) 1.88 or newer); run it again to update:
 
 ```bash
-pipx install git+https://github.com/dxmoc/aniworld-cli
+cargo install --locked --git https://github.com/dxmoc/aniworld-cli
 ```
 
-With pip (or install a wheel from the [releases page](https://github.com/dxmoc/aniworld-cli/releases/latest)):
-
-```bash
-pip install git+https://github.com/dxmoc/aniworld-cli
-```
-
-To update later, install again over the old version (`pipx upgrade` does not
-re-fetch installs from git; aniworld-cli is not on PyPI):
-
-```bash
-pipx install --force git+https://github.com/dxmoc/aniworld-cli
-```
+Or take a build from the [releases page](https://github.com/dxmoc/aniworld-cli/releases/latest)
+and unpack it anywhere; it brings its own fzf, keep that next to `aniworld-cli`.
 
 With Nix (flakes enabled; mpv and fzf come along). Try it without installing:
 
@@ -124,24 +129,24 @@ environment.systemPackages = [
 
 Update it with `nix flake update aniworld-cli` and a rebuild.
 
-#### 2. mpv
+#### 2. mpv and fzf
 
 | System | Command |
 |---|---|
-| Arch / Manjaro | `sudo pacman -S mpv` |
-| Debian / Ubuntu / WSL | `sudo apt install mpv` |
-| Fedora | `sudo dnf install mpv` |
-| Windows (Scoop) | `scoop bucket add extras` then `scoop install mpv` |
-| Windows (winget) | `winget install --id shinchiro.mpv` |
+| Arch / Manjaro | `sudo pacman -S mpv fzf` |
+| Debian / Ubuntu / WSL | `sudo apt install mpv fzf` |
+| Fedora | `sudo dnf install mpv fzf` |
+| Windows (Scoop) | `scoop bucket add extras` then `scoop install mpv fzf` |
+| Windows (winget) | `winget install --id shinchiro.mpv` and `winget install --id junegunn.fzf` |
 
 After installing on Windows, open a **new** terminal so the updated `PATH`
 applies. The winget package does not add mpv to `PATH` by itself: add its folder
 (e.g. `C:\Program Files\MPV Player`) or pass `--player "C:\Program Files\MPV Player\mpv.exe"`.
-Check with `mpv --version`.
+Check with `mpv --version` and `fzf --version`.
 
-Tested in CI on Linux (Python 3.9 to 3.14) and Windows (3.9 and 3.14, mpv from
-Scoop). macOS should work but is untested. In WSL, mpv needs a GUI backend
-(WSLg on Windows 11) to open a window.
+Tested in CI on Linux and Windows (mpv and fzf from Scoop, and the release zip).
+macOS should work with `cargo install` or Nix but is untested; there is no macOS
+release build. In WSL, mpv needs a GUI backend (WSLg on Windows 11) to open a window.
 
 ## Usage
 
@@ -182,7 +187,7 @@ Menus with a single entry, such as a series with one season, are skipped.
 | `--anime4k PRESET` | start with this Anime4K preset; Ctrl+a in mpv picks one too (see below) |
 | `--login` | save your aniworld.to login token (see [Log in](#log-in-fixes-the-captcha)) |
 | `--logout` | delete the saved login token |
-| `--debug` | print the stream URL and headers instead of starting mpv; shows full tracebacks |
+| `--debug` | print the stream URL and headers instead of starting mpv; shows full error details |
 | `--version` | print the version |
 
 Language tokens: `ger-dub` (German dub), `ger-sub` (German subtitles),
@@ -214,7 +219,9 @@ shaders; the player then says "no effect here" next to the preset name.
 The list needs mpv 0.39 or newer (the Windows release ships 0.41); on older mpv
 Ctrl+a steps through the presets instead. Your own mpv config stays untouched:
 aniworld-cli adds one script with `--scripts-append`, and keys you bound
-yourself win. To move the list to another key, put
+yourself win. The shaders and that script are built into aniworld-cli and
+written to `~/.cache/aniworld-cli/anime4k` (or `$XDG_CACHE_HOME/aniworld-cli/anime4k`;
+`%LOCALAPPDATA%\aniworld-cli\anime4k` on Windows) before mpv starts. To move the list to another key, put
 `Alt+a script-binding aniworld_anime4k/menu` in your `input.conf`.
 
 `--anime4k PRESET` starts one run with a preset instead of the remembered one
@@ -239,7 +246,7 @@ aniworld-cli "frieren" --anime4k a-fast
 
 Resume and watchlist data lives in `state.json` (the login token in `token`
 beside it) under `%APPDATA%\aniworld-cli` on Windows and `~/.config/aniworld-cli` (or
-`$XDG_CONFIG_HOME`) on Linux and macOS, also for pipx, install.sh and Nix
+`$XDG_CONFIG_HOME`) on Linux and macOS, also for Cargo, install.sh and Nix
 installs. `ANIWORLD_STATE_DIR` overrides it.
 
 ### Log in (fixes the captcha)
@@ -287,12 +294,12 @@ again afterwards.
 | Message or symptom | Fix |
 |---|---|
 | `mpv not found!` | Install mpv (see above) or pass `--player <path>`. |
-| `fzf not found!` | Only happens when installed from source without the bundled fzf. Install fzf or use the release wheel. |
+| `fzf not found!` | Only happens with `cargo install` or a release build without its `fzf`. Install fzf (see above) or use the release build, which ships it. |
 | `All hosters failed to return a playable stream` | The hosters are down for this episode. The episode page is opened in your browser (or its URL printed when no browser is usable), the same way as for the captcha below. Try again later or pick another language with `--lang`. |
 | `The site did not return data (HTTP ...)` | Your IP is blocked by the site's bot protection. On a VPN, reconnect to a different server. |
 | `aniworld.to asked for a Cloudflare captcha` | The site can gate its hoster links behind a Cloudflare Turnstile check that only a real browser can pass; aniworld-cli does not solve it. The episode page is opened in your default browser so you can watch there (in `--auto` mode once, then auto mode stops). Without a usable browser (SSH, headless) only the URL is printed: open it on a machine with a browser. [Logging in](#log-in-fixes-the-captcha) avoids the captcha. |
 | `The site is behind a Cloudflare challenge` | The site is blocking automated access. An external [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) service can help (not included). |
-| Garbled characters on Windows | UTF-8 is forced automatically; on old consoles `chcp 65001` helps. |
+| Garbled characters on Windows | aniworld-cli writes Unicode to the console whatever the code page. Codes like `←[1;34m` instead of colors mean a console without escape code support (before Windows 10): use Windows Terminal. |
 | No mpv window in WSL | WSL needs a GUI backend (WSLg on Windows 11). `--debug` still resolves the URL. |
 
 ## Hoster status
@@ -308,40 +315,40 @@ aniworld.to changes hosters and their embed pages regularly. Last checked **2026
 | Vidoza, SpeedFiles, Streamtape | removed, no longer offered by the site |
 
 VOE and Vidmoly covered every episode in a live survey, so the removed hosters
-cost no real coverage. A new hoster is one module in `aniworld_cli/extractors/`,
-see the extractor contract in that package's `__init__.py`.
+cost no real coverage. A new hoster is one module in `src/extractors/`,
+see the extractor contract in `src/extractors/mod.rs`.
 
 ## Development
 
 ```bash
 git clone https://github.com/dxmoc/aniworld-cli.git
 cd aniworld-cli
-python -m venv .venv && source .venv/bin/activate   # Windows: .\.venv\Scripts\Activate.ps1
-pip install -e . pytest
-python -m pytest -q
+cargo test
 ```
 
 The tests run offline against saved pages in `tests/fixtures/`. For a live check
 without starting mpv: `aniworld-cli "naruto" --no-menu --episode 1-1 --debug`
 should print a `master.m3u8` URL.
 
-Code path: `search.py` -> `series.py` / `episode.py` -> `resolve.py` ->
-`extractors/<hoster>.py` -> `player.py`. Menus live in `cli.py`, all on-screen
-text in `i18n.py`.
+Code path: `src/search.rs` -> `series.rs` / `episode.rs` -> `resolve.rs` ->
+`extractors/<hoster>.rs` -> `player.rs`. Menus live in `cli.rs`, all on-screen
+text in `i18n.rs`.
 
 ## Credits and license
 
 aniworld-cli is a derivative work of [ani-cli](https://github.com/pystardust/ani-cli)
 by pystardust and contributors (GPL-3.0). Changes from the original: rewritten in
-Python, ported to aniworld.to, season/episode/language menus, resume and
+Rust, ported to aniworld.to, season/episode/language menus, resume and
 watchlist, binge mode, liveness-checked hoster fallback.
 
 Licensed under the **GNU GPL v3.0 or later**, see [LICENSE](LICENSE).
 Copyright © 2026 dxmoc.
 
-The bundled `.glsl` files in `aniworld_cli/shaders/` are unmodified
+The bundled `.glsl` files in `assets/anime4k/` are unmodified
 [bloc97/Anime4K](https://github.com/bloc97/Anime4K), MIT licensed (see
-`THIRD-PARTY.md` in that directory).
+`THIRD-PARTY.md` in that directory). The release builds ship the official
+[fzf](https://github.com/junegunn/fzf) binary (MIT, see `LICENSE-fzf`), the
+Windows zip also the official [mpv](https://github.com/mpv-player/mpv) build.
 
 This is a client-side access tool and hosts no content. You are responsible for
 using it lawfully.
