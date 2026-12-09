@@ -29,11 +29,20 @@ pub const STRINGS: &[(&str, &str)] = &[
     ("resolved_stream", "{} links fetched"),
     ("mpv_missing", "mpv not found!"),
     ("mpv_hint_linux", "Install it with 'sudo pacman -S mpv', 'sudo apt install mpv' or 'sudo dnf install mpv'."),
-    ("mpv_hint_windows", "Install it with 'scoop bucket add extras' and then 'scoop install mpv', or with 'winget install --id shinchiro.mpv'. Open a new terminal afterwards."),
+    (
+        "mpv_hint_windows",
+        "Install it with 'scoop bucket add extras' and then 'scoop install mpv', or with 'winget install --id shinchiro.mpv'. Open a new terminal afterwards.",
+    ),
     ("starting_player", "Starting mpv..."),
     ("player_failed", "mpv stopped with an error (exit code {}). Try another hoster with --hoster."),
-    ("shaders_missing", "Could not write the Anime4K shader files to {} ({}), playing without them. Load shaders yourself with --mpv-args \"--glsl-shaders=...\""),
-    ("fzf_missing", "fzf not found! Install it ('sudo apt install fzf', 'scoop install fzf') or use the release build, which ships fzf."),
+    (
+        "shaders_missing",
+        "Could not write the Anime4K shader files to {} ({}), playing without them. Load shaders yourself with --mpv-args \"--glsl-shaders=...\"",
+    ),
+    (
+        "fzf_missing",
+        "fzf not found! Install it ('sudo apt install fzf', 'scoop install fzf') or use the release build, which ships fzf.",
+    ),
     ("what_next", "Playing {} of {}..."),
     ("next_episode", "next"),
     ("replay_episode", "replay"),
@@ -55,26 +64,59 @@ pub const STRINGS: &[(&str, &str)] = &[
     ("season_not_found", "Season {} not found!"),
     ("no_query", "No search term given!"),
     ("network_error", "Network error. Is the site reachable?"),
-    ("blocked", "The site did not return data (HTTP {}, {}). This is an IP block by its bot protection, not a missing result: the address this connection exits from is blocked. If you are on a VPN, reconnect to a different server and retry."),
-    ("cloudflare_block", "The site is behind a Cloudflare challenge. An external 'flaresolverr' service can help (not included)."),
-    ("captcha_required", "aniworld.to asked for a Cloudflare captcha before handing out this stream. Wait a few minutes and retry, or reconnect your VPN to a different server."),
-    ("captcha_browser_opened", "aniworld.to asked for a Cloudflare captcha before handing out this stream. Opened the episode in your browser: {}"),
-    ("captcha_browser_url", "aniworld.to asked for a Cloudflare captcha before handing out this stream. Watch the episode in a browser: {}"),
-    ("hosters_browser_opened", "All hosters failed to return a playable stream. Opened the episode in your browser: {}"),
+    (
+        "blocked",
+        "The site did not return data (HTTP {}, {}). This is an IP block by its bot protection, not a missing result: the address this connection exits from is blocked. If you are on a VPN, reconnect to a different server and retry.",
+    ),
+    (
+        "cloudflare_block",
+        "The site is behind a Cloudflare challenge. An external 'flaresolverr' service can help (not included).",
+    ),
+    (
+        "captcha_required",
+        "aniworld.to asked for a Cloudflare captcha before handing out this stream. Wait a few minutes and retry, or reconnect your VPN to a different server.",
+    ),
+    (
+        "captcha_browser_opened",
+        "aniworld.to asked for a Cloudflare captcha before handing out this stream. Opened the episode in your browser: {}",
+    ),
+    (
+        "captcha_browser_url",
+        "aniworld.to asked for a Cloudflare captcha before handing out this stream. Watch the episode in a browser: {}",
+    ),
+    (
+        "hosters_browser_opened",
+        "All hosters failed to return a playable stream. Opened the episode in your browser: {}",
+    ),
     ("hosters_browser_url", "All hosters failed to return a playable stream. Watch the episode in a browser: {}"),
     ("no_hosters_browser_opened", "No matching hosters found! Opened the episode in your browser: {}"),
     ("no_hosters_browser_url", "No matching hosters found! Watch the episode in a browser: {}"),
     ("login_hint", "Log in to avoid this: aniworld-cli --login"),
-    ("token_expired", "You are logged in (token {}), but the captcha still came: your login token has probably expired. Run aniworld-cli --login again."),
-    ("login_steps", "Logged-in users get no captcha. To log in, copy your session cookie from your browser:\n  1. Log in at {0} in your browser.\n  2. Press F12 and open Application (Anwendung) > Cookies > {1} (Chrome, Edge)\n     or Storage (Web-Speicher) > Cookies > {1} (Firefox).\n  3. Copy the Value (Wert) of the cookie named remember_token.\nOther browsers (Brave, Opera, Safari): https://github.com/dxmoc/aniworld-cli#log-in-fixes-the-captcha"),
+    (
+        "token_expired",
+        "You are logged in (token {}), but the captcha still came: your login token has probably expired. Run aniworld-cli --login again.",
+    ),
+    (
+        "login_steps",
+        "Logged-in users get no captcha. To log in, copy your session cookie from your browser:\n  1. Log in at {0} in your browser.\n  2. Press F12 and open Application (Anwendung) > Cookies > {1} (Chrome, Edge)\n     or Storage (Web-Speicher) > Cookies > {1} (Firefox).\n  3. Copy the Value (Wert) of the cookie named remember_token.\nOther browsers (Brave, Opera, Safari): https://github.com/dxmoc/aniworld-cli#log-in-fixes-the-captcha",
+    ),
     ("login_prompt", "Paste the remember_token value (input is hidden): "),
     ("login_checking", "Checking the token with aniworld.to..."),
     ("login_saved", "Logged in. Token {} verified and saved to {}"),
-    ("login_rejected", "aniworld.to rejected token {}: the value is wrong, expired, or was revoked by \"log out everywhere\". Nothing saved. Copy remember_token from your browser again.\nIf your browser still shows you as logged in, log out there and log in again, then copy remember_token again."),
-    ("login_unverified", "Could not verify the token with aniworld.to right now (site not reachable or blocked). Token {} saved to {} anyway."),
+    (
+        "login_rejected",
+        "aniworld.to rejected token {}: the value is wrong, expired, or was revoked by \"log out everywhere\". Nothing saved. Copy remember_token from your browser again.\nIf your browser still shows you as logged in, log out there and log in again, then copy remember_token again.",
+    ),
+    (
+        "login_unverified",
+        "Could not verify the token with aniworld.to right now (site not reachable or blocked). Token {} saved to {} anyway.",
+    ),
     ("login_start_countdown", "Starting aniworld-cli in {}... (Enter: start now, Ctrl+C: quit)"),
     ("login_empty", "No token entered, nothing saved."),
-    ("login_invalid", "That does not look like a remember_token value (it contains spaces), nothing saved. Copy only the Value field of the cookie."),
+    (
+        "login_invalid",
+        "That does not look like a remember_token value (it contains spaces), nothing saved. Copy only the Value field of the cookie.",
+    ),
     ("login_save_failed", "Could not save the token to {}: {}"),
     ("logout_done", "Logged out. Deleted token {}"),
     ("logout_none", "No saved token found."),
@@ -82,7 +124,10 @@ pub const STRINGS: &[(&str, &str)] = &[
     ("update_available", "Update available: {} (installed {}). Run: {}"),
     ("update_prompt", "Update available: {} (installed {}). Update now? [Y/n] "),
     ("update_done", "Updated to {}. Start aniworld-cli again."),
-    ("update_handed_off", "The update starts as soon as aniworld-cli has closed. Start it again when the installer says Done."),
+    (
+        "update_handed_off",
+        "The update starts as soon as aniworld-cli has closed. Start it again when the installer says Done.",
+    ),
     ("update_failed", "Update failed. Run it yourself: {}"),
     ("debug_stream_url", "Stream URL: {}"),
     ("debug_headers", "Headers: {}"),
@@ -145,7 +190,12 @@ mod tests {
         assert_eq!(t("goodbye", &[]), "See you, Space Cowboy...");
         assert_eq!(t("no_results", &[&"naruto"]), "No results found for 'naruto'!");
         assert_eq!(t("missing_key", &[]), "missing_key");
-        assert!(t("login_steps", &[&"https://aniworld.to", &"aniworld.to"]).contains("> Cookies > aniworld.to (Chrome"));
-        assert_eq!(crate::t!("update_available", "0.5.0", "0.4.1", "cmd"), "Update available: 0.5.0 (installed 0.4.1). Run: cmd");
+        assert!(
+            t("login_steps", &[&"https://aniworld.to", &"aniworld.to"]).contains("> Cookies > aniworld.to (Chrome")
+        );
+        assert_eq!(
+            crate::t!("update_available", "0.5.0", "0.4.1", "cmd"),
+            "Update available: 0.5.0 (installed 0.4.1). Run: cmd"
+        );
     }
 }

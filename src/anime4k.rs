@@ -27,8 +27,14 @@ pub const EMBEDDED: &[(&str, &[u8])] = &[
     ("Anime4K_Upscale_CNN_x2_M.glsl", include_bytes!("../assets/anime4k/Anime4K_Upscale_CNN_x2_M.glsl")),
     ("Anime4K_Upscale_CNN_x2_S.glsl", include_bytes!("../assets/anime4k/Anime4K_Upscale_CNN_x2_S.glsl")),
     ("Anime4K_Upscale_CNN_x2_VL.glsl", include_bytes!("../assets/anime4k/Anime4K_Upscale_CNN_x2_VL.glsl")),
-    ("Anime4K_Upscale_Denoise_CNN_x2_M.glsl", include_bytes!("../assets/anime4k/Anime4K_Upscale_Denoise_CNN_x2_M.glsl")),
-    ("Anime4K_Upscale_Denoise_CNN_x2_VL.glsl", include_bytes!("../assets/anime4k/Anime4K_Upscale_Denoise_CNN_x2_VL.glsl")),
+    (
+        "Anime4K_Upscale_Denoise_CNN_x2_M.glsl",
+        include_bytes!("../assets/anime4k/Anime4K_Upscale_Denoise_CNN_x2_M.glsl"),
+    ),
+    (
+        "Anime4K_Upscale_Denoise_CNN_x2_VL.glsl",
+        include_bytes!("../assets/anime4k/Anime4K_Upscale_Denoise_CNN_x2_VL.glsl"),
+    ),
     ("presets.json", include_bytes!("../assets/anime4k/presets.json")),
     ("aniworld_anime4k.lua", include_bytes!("../assets/anime4k/aniworld_anime4k.lua")),
 ];

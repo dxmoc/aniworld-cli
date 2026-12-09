@@ -83,7 +83,9 @@ fn os_width() -> Option<usize> {
 
 #[cfg(windows)]
 fn os_width() -> Option<usize> {
-    use windows_sys::Win32::System::Console::{CONSOLE_SCREEN_BUFFER_INFO, GetConsoleScreenBufferInfo, GetStdHandle, STD_OUTPUT_HANDLE};
+    use windows_sys::Win32::System::Console::{
+        CONSOLE_SCREEN_BUFFER_INFO, GetConsoleScreenBufferInfo, GetStdHandle, STD_OUTPUT_HANDLE,
+    };
     // SAFETY: the call only fills the struct we pass.
     let mut info: CONSOLE_SCREEN_BUFFER_INFO = unsafe { std::mem::zeroed() };
     let ok = unsafe { GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &mut info) } != 0;
@@ -332,7 +334,9 @@ fn set_echo(saved: Echo) {
 
 #[cfg(windows)]
 fn echo_off() -> bool {
-    use windows_sys::Win32::System::Console::{ENABLE_ECHO_INPUT, GetConsoleMode, GetStdHandle, STD_INPUT_HANDLE, SetConsoleMode};
+    use windows_sys::Win32::System::Console::{
+        ENABLE_ECHO_INPUT, GetConsoleMode, GetStdHandle, STD_INPUT_HANDLE, SetConsoleMode,
+    };
     // SAFETY: console mode calls on the process's stdin handle.
     unsafe {
         let handle = GetStdHandle(STD_INPUT_HANDLE);
@@ -364,7 +368,8 @@ pub fn enable_ansi() {
     #[cfg(windows)]
     {
         use windows_sys::Win32::System::Console::{
-            ENABLE_VIRTUAL_TERMINAL_PROCESSING, GetConsoleMode, GetStdHandle, STD_ERROR_HANDLE, STD_OUTPUT_HANDLE, SetConsoleMode,
+            ENABLE_VIRTUAL_TERMINAL_PROCESSING, GetConsoleMode, GetStdHandle, STD_ERROR_HANDLE, STD_OUTPUT_HANDLE,
+            SetConsoleMode,
         };
         for id in [STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
             // SAFETY: console mode calls on the process's own handles.

@@ -11,25 +11,18 @@ use url::{Position, Url};
 use crate::http::Client;
 use crate::models::Stream;
 
-static JSON_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?s)<script[^>]+type="application/json"[^>]*>(.*?)</script>"#).unwrap()
-});
+static JSON_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?s)<script[^>]+type="application/json"[^>]*>(.*?)</script>"#).unwrap());
 static REDIRECT_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"window\.location\.href\s*=\s*['"]([^'"]+)['"]"#).unwrap());
 const JUNK_PAIRS: [&str; 7] = ["@$", "^^", "~@", "%?", "*~", "!!", "#&"];
 
 // Python's b64decode tolerates non-canonical trailing bits.
-const B64: GeneralPurpose = GeneralPurpose::new(
-    &base64::alphabet::STANDARD,
-    PAD.with_decode_allow_trailing_bits(true),
-);
+const B64: GeneralPurpose = GeneralPurpose::new(&base64::alphabet::STANDARD, PAD.with_decode_allow_trailing_bits(true));
 
 /// Python `base64.b64decode(s).decode("utf-8")`, which drops characters outside the alphabet first.
 fn b64_text(s: &str) -> Option<String> {
-    let clean: String = s
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '='))
-        .collect();
+    let clean: String = s.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '=')).collect();
     String::from_utf8(B64.decode(clean).ok()?).ok()
 }
 
@@ -54,10 +47,8 @@ pub fn decode_blob(blob: &str) -> Option<serde_json::Map<String, serde_json::Val
     for pair in JUNK_PAIRS {
         s = s.replace(pair, "");
     }
-    let shifted: String = b64_text(&s)?
-        .chars()
-        .map(|c| char::from_u32((c as u32).checked_sub(3)?))
-        .collect::<Option<_>>()?;
+    let shifted: String =
+        b64_text(&s)?.chars().map(|c| char::from_u32((c as u32).checked_sub(3)?)).collect::<Option<_>>()?;
     let reversed: String = shifted.chars().rev().collect();
     match serde_json::from_str(&b64_text(&reversed)?).ok()? {
         serde_json::Value::Object(obj) => Some(obj),
@@ -68,19 +59,14 @@ pub fn decode_blob(blob: &str) -> Option<serde_json::Map<String, serde_json::Val
 /// The stream URL from a VOE embed page: `source`, else `direct_access_url`.
 pub fn parse_embed(markup: &str) -> Option<String> {
     let obj = decode_blob(JSON_RE.captures(markup)?[1].trim())?;
-    ["source", "direct_access_url"].iter().find_map(|key| {
-        obj.get(*key)?
-            .as_str()
-            .filter(|v| !v.is_empty())
-            .map(String::from)
-    })
+    ["source", "direct_access_url"]
+        .iter()
+        .find_map(|key| obj.get(*key)?.as_str().filter(|v| !v.is_empty()).map(String::from))
 }
 
 /// `scheme://netloc` of a URL.
 fn origin(url: &str) -> String {
-    Url::parse(url)
-        .map(|u| u[..Position::BeforePath].to_string())
-        .unwrap_or_default()
+    Url::parse(url).map(|u| u[..Position::BeforePath].to_string()).unwrap_or_default()
 }
 
 pub fn extract(client: &Client, embed_url: &str) -> Option<Stream> {
@@ -90,16 +76,11 @@ pub fn extract(client: &Client, embed_url: &str) -> Option<Stream> {
         let Some(hop) = REDIRECT_RE.captures(&resp.text).map(|c| c[1].to_string()) else {
             break;
         };
-        resp = client
-            .fetch(&hop, &[("Referer", &origin(&resp.url))])
-            .ok()?;
+        resp = client.fetch(&hop, &[("Referer", &origin(&resp.url))]).ok()?;
     }
     let url = parse_embed(&resp.text)?;
     Some(Stream {
         url,
-        headers: vec![
-            ("Referer".into(), origin(&resp.url)),
-            ("User-Agent".into(), client.user_agent().to_string()),
-        ],
+        headers: vec![("Referer".into(), origin(&resp.url)), ("User-Agent".into(), client.user_agent().to_string())],
     })
 }

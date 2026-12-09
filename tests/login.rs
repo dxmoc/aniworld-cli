@@ -79,7 +79,9 @@ impl Fake {
         let settings = self.settings();
         match catch_unwind(AssertUnwindSafe(|| login::run(&args, &settings, None, self))) {
             Ok(code) => code,
-            Err(payload) => payload.downcast::<Exit>().map(|exit| exit.0).unwrap_or_else(|p| std::panic::resume_unwind(p)),
+            Err(payload) => {
+                payload.downcast::<Exit>().map(|exit| exit.0).unwrap_or_else(|p| std::panic::resume_unwind(p))
+            }
         }
     }
 
@@ -245,7 +247,10 @@ fn login_verified_token_is_saved() {
     let mut fake = Fake::new(dir.path(), TOKEN);
     assert_eq!(fake.login(), 0);
     assert!(fake.out.contains("Checking the token with aniworld.to..."));
-    let saved = format!("Logged in. Token ********************value verified and saved to {}", dir.path().join("token").display());
+    let saved = format!(
+        "Logged in. Token ********************value verified and saved to {}",
+        dir.path().join("token").display()
+    );
     assert!(fake.out.contains(&saved), "{}", fake.out);
     assert_eq!(auth::load_token(None, dir.path()).as_deref(), Some(TOKEN));
     assert!(!fake.out.contains(TOKEN));
@@ -261,7 +266,9 @@ fn login_rejected_token_is_not_saved() {
     assert!(out.contains("aniworld.to rejected token ********************value"));
     assert!(out.contains("\"log out everywhere\"") && out.contains("Nothing saved"));
     assert!(out.contains("Copy remember_token from your browser again."));
-    assert!(out.contains("If your browser still shows you as logged in, log out there and log in again, then copy remember_token again."));
+    assert!(out.contains(
+        "If your browser still shows you as logged in, log out there and log in again, then copy remember_token again."
+    ));
     assert!(!dir.path().join("token").exists());
     assert!(!out.contains(TOKEN));
 }
@@ -296,7 +303,9 @@ fn login_counts_down_then_starts() {
     assert_eq!(fake.login(), 0);
     assert_eq!(fake.waits, [Duration::from_secs(1); 5]);
     for left in (1..=5).rev() {
-        assert!(fake.out.contains(&format!("\r\x1b[2KStarting aniworld-cli in {left}... (Enter: start now, Ctrl+C: quit)")));
+        assert!(
+            fake.out.contains(&format!("\r\x1b[2KStarting aniworld-cli in {left}... (Enter: start now, Ctrl+C: quit)"))
+        );
     }
     assert!(fake.out.ends_with("Ctrl+C: quit)\n"));
     assert_eq!(fake.started, [Some(TOKEN.to_string())]);

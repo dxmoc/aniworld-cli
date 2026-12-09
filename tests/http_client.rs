@@ -16,9 +16,8 @@ fn retries_server_errors_then_returns_the_last_answer() {
 
 #[test]
 fn no_redirect_returns_the_redirect_itself() {
-    let server = Server::start(|seen| {
-        if seen.path == "/r" { Reply::redirect(302, "/target") } else { Reply::html("target") }
-    });
+    let server =
+        Server::start(|seen| if seen.path == "/r" { Reply::redirect(302, "/target") } else { Reply::html("target") });
     let client = Client::new(&server.url, "ua", None).without_delays();
     let resp = client.get_no_redirect(&format!("{}/r", server.url)).unwrap();
     assert_eq!(resp.status, 302);

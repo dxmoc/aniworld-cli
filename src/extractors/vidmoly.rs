@@ -18,18 +18,11 @@ pub fn parse_embed(markup: &str) -> Option<String> {
 
 /// `scheme://netloc` of a URL.
 fn origin(url: &str) -> String {
-    Url::parse(url)
-        .map(|u| u[..Position::BeforePath].to_string())
-        .unwrap_or_default()
+    Url::parse(url).map(|u| u[..Position::BeforePath].to_string()).unwrap_or_default()
 }
 
 pub fn extract(client: &Client, embed_url: &str) -> Option<Stream> {
-    let resp = client
-        .fetch(
-            embed_url,
-            &[("Referer", &format!("{}/", client.base_url()))],
-        )
-        .ok()?;
+    let resp = client.fetch(embed_url, &[("Referer", &format!("{}/", client.base_url()))]).ok()?;
     let url = parse_embed(&resp.text)?;
     Some(Stream {
         url,

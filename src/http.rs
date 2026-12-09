@@ -13,8 +13,7 @@ use crate::config;
 
 /// Statuses a bot protection answers with (Cloudflare challenge, DDoS-Guard 403).
 pub const BLOCK_STATUSES: [u16; 2] = [403, 503];
-pub const CLOUDFLARE_MARKERS: [&str; 4] =
-    ["just a moment", "cf-chl", "challenge-platform", "cf-browser-verification"];
+pub const CLOUDFLARE_MARKERS: [&str; 4] = ["just a moment", "cf-chl", "challenge-platform", "cf-browser-verification"];
 pub const DDOS_GUARD_MARKERS: [&str; 2] = ["ddos-guard", "ddos guard"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -189,10 +188,8 @@ impl Client {
     /// Keep a small minimum gap between requests to the site.
     fn throttle(&self) {
         let mut last = self.last_request.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(at) = *last {
-            if let Some(wait) = self.delay.checked_sub(at.elapsed()) {
-                std::thread::sleep(wait);
-            }
+        if let Some(wait) = last.and_then(|at| self.delay.checked_sub(at.elapsed())) {
+            std::thread::sleep(wait);
         }
         *last = Some(Instant::now());
     }
@@ -207,7 +204,13 @@ impl Client {
         }
     }
 
-    fn send(&self, url: &str, query: &[(&str, &str)], headers: &[(&str, &str)], redirects: bool) -> Result<Response, Error> {
+    fn send(
+        &self,
+        url: &str,
+        query: &[(&str, &str)],
+        headers: &[(&str, &str)],
+        redirects: bool,
+    ) -> Result<Response, Error> {
         let mut resp = self.call(url, query, headers, redirects)?;
         let final_url = resp.get_uri().to_string();
         let status = resp.status().as_u16();

@@ -37,18 +37,10 @@ pub fn order_hosters(hosters: &[Hoster], language: Option<&str>, prefs: &Prefs) 
     let host_rank = |h: &Hoster| rank(&host_pri, &h.name.to_lowercase());
     let mut candidates: Vec<Hoster>;
     if let Some(language) = language {
-        candidates = hosters
-            .iter()
-            .filter(|h| h.lang == language)
-            .cloned()
-            .collect();
+        candidates = hosters.iter().filter(|h| h.lang == language).cloned().collect();
         candidates.sort_by_key(host_rank);
     } else {
-        candidates = hosters
-            .iter()
-            .filter(|h| prefs.languages.contains(&h.lang))
-            .cloned()
-            .collect();
+        candidates = hosters.iter().filter(|h| prefs.languages.contains(&h.lang)).cloned().collect();
         candidates.sort_by_key(|h| (rank(&prefs.languages, &h.lang), host_rank(h)));
     }
     candidates
@@ -56,27 +48,16 @@ pub fn order_hosters(hosters: &[Hoster], language: Option<&str>, prefs: &Prefs) 
 
 /// First non-comment line of an m3u8, resolved against `base_url`.
 pub fn first_entry(playlist: &str, base_url: &str) -> Option<String> {
-    let line = playlist
-        .split(['\r', '\n'])
-        .map(str::trim)
-        .find(|l| !l.is_empty() && !l.starts_with('#'))?;
+    let line = playlist.split(['\r', '\n']).map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#'))?;
     // Like urljoin, an unusable base leaves the entry as is.
-    Some(
-        Url::parse(base_url)
-            .and_then(|b| b.join(line))
-            .map_or_else(|_| line.to_string(), String::from),
-    )
+    Some(Url::parse(base_url).and_then(|b| b.join(line)).map_or_else(|_| line.to_string(), String::from))
 }
 
 /// Best-effort check that `stream` delivers bytes: HLS master -> variant ->
 /// first segment must answer 200/206; progressive URLs are probed directly.
 /// Network errors count as not live.
 pub fn stream_is_live(client: &Client, stream: &Stream) -> bool {
-    let headers: Vec<(&str, &str)> = stream
-        .headers
-        .iter()
-        .map(|(k, v)| (k.as_str(), v.as_str()))
-        .collect();
+    let headers: Vec<(&str, &str)> = stream.headers.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
     let mut target = stream.url.clone();
     if target.to_lowercase().contains(".m3u8") {
         let Ok(master) = client.fetch(&stream.url, &headers) else {
@@ -102,9 +83,7 @@ pub fn stream_is_live(client: &Client, stream: &Stream) -> bool {
             target = segment;
         }
     }
-    client
-        .status(&target, &headers)
-        .is_ok_and(|s| OK_STATUS.contains(&s))
+    client.status(&target, &headers).is_ok_and(|s| OK_STATUS.contains(&s))
 }
 
 /// Whether the site's `/r` link of `hoster` hands off to its captcha page
@@ -113,10 +92,7 @@ pub fn captcha_gated(client: &Client, hoster: &Hoster) -> Result<bool, Error> {
     if Url::parse(&hoster.redirect_url).map_or(true, |u| u.path() != "/r") {
         return Ok(false);
     }
-    Ok(client
-        .get_no_redirect(&hoster.redirect_url)?
-        .text
-        .contains("frameBridge"))
+    Ok(client.get_no_redirect(&hoster.redirect_url)?.text.contains("frameBridge"))
 }
 
 /// Try ordered hosters (only those with an extractor) until one yields a live
@@ -131,17 +107,13 @@ pub fn resolve_stream(
     report: &mut dyn FnMut(&str),
     verify: bool,
 ) -> Result<Option<(Stream, Hoster)>, Error> {
-    let candidates: Vec<_> = order_hosters(hosters, language, prefs)
-        .into_iter()
-        .filter_map(|h| Some((dispatch(&h.name)?, h)))
-        .collect();
+    let candidates: Vec<_> =
+        order_hosters(hosters, language, prefs).into_iter().filter_map(|h| Some((dispatch(&h.name)?, h))).collect();
     // Every /r link sits behind the same gate, so probing one is enough.
     if let Some((_, first)) = candidates.first()
         && captcha_gated(client, first)?
     {
-        return Err(Error::Captcha {
-            url: first.redirect_url.clone(),
-        });
+        return Err(Error::Captcha { url: first.redirect_url.clone() });
     }
     for (extract, hoster) in candidates {
         report(&t("resolving_hoster", &[&hoster.name]));

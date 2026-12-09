@@ -100,7 +100,14 @@ mod unix {
         let run = fzf(&["a", "b"], "2 errors", "", 1);
         assert_eq!(
             run.argv,
-            ["--prompt=Select anime: ", "--header=2 errors", "--cycle", "--reverse", "--delimiter=\t", "--with-nth=2.."]
+            [
+                "--prompt=Select anime: ",
+                "--header=2 errors",
+                "--cycle",
+                "--reverse",
+                "--delimiter=\t",
+                "--with-nth=2.."
+            ]
         );
         let run = fzf(&["a", "b"], "", "", 1);
         assert_eq!(run.argv, ["--prompt=Select anime: ", "--cycle", "--reverse", "--delimiter=\t", "--with-nth=2.."]);
@@ -187,7 +194,12 @@ mod unix {
         let mut seen = Vec::new();
         let mut byte = [0u8];
         while !String::from_utf8_lossy(&seen).contains(marker) {
-            assert_eq!(stream.read(&mut byte).unwrap(), 1, "child ended before {marker:?}: {}", String::from_utf8_lossy(&seen));
+            assert_eq!(
+                stream.read(&mut byte).unwrap(),
+                1,
+                "child ended before {marker:?}: {}",
+                String::from_utf8_lossy(&seen)
+            );
             seen.push(byte[0]);
         }
         String::from_utf8_lossy(&seen).into_owned()

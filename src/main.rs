@@ -51,6 +51,15 @@ fn main() {
     term::enable_ansi();
     let args = Args::parse();
     term::install_interrupt_handler();
+    if !args.debug {
+        // Python caught every unexpected exception: one line instead of a raw traceback.
+        std::panic::set_hook(Box::new(|_| {
+            if std::thread::current().name() == Some("main") {
+                term::print_line(Kind::Error, &aniworld_cli::t!("unexpected_error"));
+                std::process::exit(1);
+            }
+        }));
+    }
     let settings = Settings::from_env(args.lang.as_deref(), args.hoster.as_deref());
     let code = login::run(&args, &settings, env_var("ANIWORLD_TOKEN").as_deref(), &mut Terminal);
     std::process::exit(code);
