@@ -14,11 +14,20 @@ pub struct PlayerNotFound(pub String);
 /// mpv bundled next to this executable (`<exe dir>/mpv/mpv.exe` in the Windows
 /// zip), then `mpv` from PATH.
 pub fn find_mpv(explicit: Option<&str>) -> Option<PathBuf> {
+    let exe_dir = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf));
+    find_mpv_in(explicit, exe_dir.as_deref(), which)
+}
+
+/// `find_mpv` with this executable's directory and the PATH lookup passed in.
+pub fn find_mpv_in(
+    explicit: Option<&str>,
+    exe_dir: Option<&Path>,
+    which: impl Fn(&str) -> Option<PathBuf>,
+) -> Option<PathBuf> {
     if let Some(explicit) = explicit.filter(|e| !e.is_empty()) {
         return which(explicit).or_else(|| is_executable(Path::new(explicit)).then(|| PathBuf::from(explicit)));
     }
-    let exe_dir = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf));
-    exe_dir.and_then(|dir| bundled_mpv(&dir)).or_else(|| which("mpv"))
+    exe_dir.and_then(bundled_mpv).or_else(|| which("mpv"))
 }
 
 /// `<exe_dir>/mpv/mpv.exe` (or `mpv/mpv` off Windows) if it is a file.
@@ -77,11 +86,55 @@ pub fn split_args(value: Option<&str>, posix: bool) -> Vec<String> {
     let Some(value) = value.filter(|v| !v.is_empty()) else { return Vec::new() };
     let tokens = if posix {
         // Python raises on an unclosed quote; hand mpv the words instead so it reports them.
-        shlex::split(value).unwrap_or_else(|| value.split_whitespace().map(String::from).collect())
+        split_posix(value).unwrap_or_else(|| value.split_whitespace().map(String::from).collect())
     } else {
         split_non_posix(value)
     };
     tokens.iter().map(|t| unquote(t)).collect()
+}
+
+/// Python `shlex.split(s)`: whitespace separates, a backslash escapes the next
+/// character, `'...'` is literal, inside `"..."` a backslash escapes only `"` and
+/// `\`; no comments. None on an unclosed quote or a trailing backslash (Python raises).
+fn split_posix(value: &str) -> Option<Vec<String>> {
+    let mut tokens = Vec::new();
+    // Some once a word has started, so `''` still yields an empty argument.
+    let mut token: Option<String> = None;
+    let mut chars = value.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            ' ' | '\t' | '\r' | '\n' => tokens.extend(token.take()),
+            '\\' => token.get_or_insert_default().push(chars.next()?),
+            '\'' => {
+                let word = token.get_or_insert_default();
+                loop {
+                    match chars.next()? {
+                        '\'' => break,
+                        c => word.push(c),
+                    }
+                }
+            }
+            '"' => {
+                let word = token.get_or_insert_default();
+                loop {
+                    match chars.next()? {
+                        '"' => break,
+                        '\\' => {
+                            let next = chars.next()?;
+                            if next != '"' && next != '\\' {
+                                word.push('\\');
+                            }
+                            word.push(next);
+                        }
+                        c => word.push(c),
+                    }
+                }
+            }
+            c => token.get_or_insert_default().push(c),
+        }
+    }
+    tokens.extend(token);
+    Some(tokens)
 }
 
 /// Python `shlex.split(s, posix=False)`: whitespace separates, a token that
@@ -202,6 +255,37 @@ mod tests {
         ];
         for (input, expected) in cases {
             assert_eq!(split_non_posix(input), *expected, "{input}");
+        }
+    }
+
+    #[test]
+    fn posix_split_matches_python() {
+        // Values from Python 3.13 shlex.split(s).
+        let cases: &[(&str, &[&str])] = &[
+            ("--sub-color #FFFF00 --fs", &["--sub-color", "#FFFF00", "--fs"]),
+            ("#comment x", &["#comment", "x"]),
+            (r"\#x", &["#x"]),
+            ("a\rb", &["a", "b"]),
+            ("a\r\nb\tc", &["a", "b", "c"]),
+            ("a\u{a0}b a\x0bb", &["a\u{a0}b", "a\x0bb"]),
+            (r#""\$HOME""#, &[r"\$HOME"]),
+            (r#""a\nb""#, &[r"a\nb"]),
+            (r#""\`x\`""#, &[r"\`x\`"]),
+            (r#""a\"b" "a\\b""#, &[r#"a"b"#, r"a\b"]),
+            (r"'a\b'", &[r"a\b"]),
+            (r#"a\ b a\\b a\"b"#, &["a b", r"a\b", r#"a"b"#]),
+            ("a\\\nb", &["a\nb"]),
+            (r#"a '' b """#, &["a", "", "b", ""]),
+            (r#"x"y z"w"#, &["xy zw"]),
+            (r#""a'b" 'a"b'"#, &["a'b", r#"a"b"#]),
+            (r#"--title="My Show" --fs"#, &["--title=My Show", "--fs"]),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(split_posix(input).expect(input), *expected, "{input:?}");
+        }
+        // Python raises ValueError for these.
+        for input in [r#""unclosed"#, "a'b", "trail\\", r#""esc\"#] {
+            assert_eq!(split_posix(input), None, "{input:?}");
         }
     }
 

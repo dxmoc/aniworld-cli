@@ -14,11 +14,11 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 clap = { version = "4.6.10", features = ["derive"] }
 ctrlc = "3.5.4"
 html-escape = "0.3.1"
+percent-encoding = "2.3.2"
 regex = "1.13.2"
 scraper = "0.29.0"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
-shlex = "2.0.1"
-ureq = { version = "3.6.0", default-features = false, features = ["rustls", "gzip", "cookies"] }
+ureq = { version = "3.6.0", default-features = false, features = ["rustls", "gzip", "cookies", "win-system-proxy"] }
 url = "2.5.9"
 webbrowser = "1.2.8"
 

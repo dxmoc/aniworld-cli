@@ -116,7 +116,8 @@ pub struct Client {
 impl Client {
     /// Python `new_session` + `_set_login_cookie`: default headers `User-Agent`
     /// and `Accept-Language: de-DE,de;q=0.9,en;q=0.6`, retries, a cookie jar,
-    /// proxy from the environment (HTTP(S)_PROXY, like requests). `token`
+    /// proxy from the environment (HTTP(S)_PROXY) or, on Windows, the system
+    /// proxy settings, like requests. `token`
     /// becomes the `remember_token` cookie for the host of `base_url` only.
     pub fn new(base_url: &str, user_agent: &str, token: Option<&str>) -> Client {
         let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -163,14 +164,14 @@ impl Client {
     pub fn get(&self, url: &str, query: &[(&str, &str)]) -> Result<Response, Error> {
         self.throttle();
         let resp = self.send(url, query, &[], true)?;
-        self.check_block(resp)
+        self.check_block(url, resp)
     }
 
     /// Like `get`, but does not follow redirects (Python `allow_redirects=False`).
     pub fn get_no_redirect(&self, url: &str) -> Result<Response, Error> {
         self.throttle();
         let resp = self.send(url, &[], &[], false)?;
-        self.check_block(resp)
+        self.check_block(url, resp)
     }
 
     /// Python `session.get(url, headers=...)` as the extractors use it: retries
@@ -194,12 +195,14 @@ impl Client {
         *last = Some(Instant::now());
     }
 
-    fn check_block(&self, resp: Response) -> Result<Response, Error> {
-        if netloc(&resp.url).is_none() || netloc(&resp.url) != netloc(&self.base_url) {
+    /// Checks the requested `url`, not the final one: a site page redirected to
+    /// another host that answers with a challenge is still a blocked site page.
+    fn check_block(&self, url: &str, resp: Response) -> Result<Response, Error> {
+        if netloc(url).is_none() || netloc(url) != netloc(&self.base_url) {
             return Ok(resp);
         }
         match blocked_by(&resp) {
-            Some(protection) => Err(Error::Blocked { url: resp.url, status: resp.status, protection }),
+            Some(protection) => Err(Error::Blocked { url: url.to_string(), status: resp.status, protection }),
             None => Ok(resp),
         }
     }

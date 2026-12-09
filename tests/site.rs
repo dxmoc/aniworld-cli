@@ -6,7 +6,7 @@ mod common;
 use std::sync::Arc;
 
 use aniworld_cli::config::{self, DEFAULT_BASE_URL, DEFAULT_USER_AGENT, LANG_ENG_SUB, LANG_GER_DUB, LANG_GER_SUB};
-use aniworld_cli::episode::{self, classify_language, parse_language_map};
+use aniworld_cli::episode::{self, classify_language};
 use aniworld_cli::http::{Client, Error, Response, blocked_by};
 use aniworld_cli::models::{Episode, Series};
 use aniworld_cli::search::parse;
@@ -239,14 +239,12 @@ fn failed_page_is_not_cached() {
 }
 
 #[test]
-fn language_map_derived_not_hardcoded() {
-    let map = parse_language_map(&fixture("episode_naruto_s1e1.html"));
-    // We do not assume which integer means what; the derived mapping covers all three tokens.
+fn language_derived_not_hardcoded() {
+    let hosters = episode::parse_hosters(&fixture("episode_naruto_s1e1.html"), BASE);
+    // We do not assume which integer means what; the labels cover all three tokens.
     for token in [LANG_GER_DUB, LANG_GER_SUB, LANG_ENG_SUB] {
-        assert!(map.iter().any(|(_, t)| t == token), "{token} missing in {map:?}");
+        assert!(hosters.iter().any(|h| h.lang == token), "{token} missing in {hosters:?}");
     }
-    // Page order, as the Python parser sees it.
-    assert_eq!(map, [(1, LANG_GER_DUB.into()), (3, LANG_GER_SUB.into()), (2, LANG_ENG_SUB.into())]);
 }
 
 #[test]
@@ -260,18 +258,7 @@ fn parse_hosters() {
     }
     // Same entries as the Python parser.
     assert_eq!(hosters.len(), 14);
-    assert_eq!((hosters[0].name.as_str(), hosters[0].lang_key, hosters[0].lang.as_str()), ("VOE", 1, LANG_GER_DUB));
-}
-
-#[test]
-fn language_map_keeps_first_position_and_last_label() {
-    let markup = r#"
-        <button data-play-url="/r?t=a" data-provider-name="VOE" data-language-id="2" data-language-label="Mystery">a</button>
-        <button data-play-url="/r?t=b" data-provider-name="VOE" data-language-id=" 1 " data-language-label="Deutsch">b</button>
-        <button data-play-url="/r?t=c" data-provider-name="VOE" data-language-id="2" data-language-label="English Sub">c</button>
-        <button data-play-url="/r?t=d" data-provider-name="VOE" data-language-id="x" data-language-label="Deutsch">d</button>
-        <button data-play-url="/x" data-provider-name="Other" data-language-id="7">e</button>"#;
-    assert_eq!(parse_language_map(markup), [(2, LANG_ENG_SUB.into()), (1, LANG_GER_DUB.into()), (7, "lang-7".into())]);
+    assert_eq!((hosters[0].name.as_str(), hosters[0].lang.as_str()), ("VOE", LANG_GER_DUB));
 }
 
 #[test]
@@ -280,16 +267,17 @@ fn hosters_skip_foreign_targets_and_blank_names() {
         <button data-play-url="/r?t=1" data-provider-name="  VOE " data-language-id="5">ok</button>
         <button data-play-url="https://evil/r?t=2" data-provider-name="VOE" data-language-id="1">abs</button>
         <button data-play-url="/r?t=3" data-provider-name="  " data-language-id="1">blank</button>
-        <button data-play-url="/r?t=4" data-provider-name="Vidmoly" data-language-id="1" data-language-label="Deutsch · Untertitel">sub</button>"#;
-    let got: Vec<(String, i64, String, String)> = episode::parse_hosters(markup, "http://b")
-        .into_iter()
-        .map(|h| (h.name, h.lang_key, h.lang, h.redirect_url))
-        .collect();
+        <button data-play-url="/r?t=4" data-provider-name="Vidmoly" data-language-id="1" data-language-label="Deutsch · Untertitel">sub</button>
+        <button data-play-url="/r?t=5" data-provider-name="VOE" data-language-id=" 2 ">padded id</button>
+        <button data-play-url="/r?t=6" data-provider-name="VOE" data-language-id="x">bad id</button>"#;
+    let got: Vec<(String, String, String)> =
+        episode::parse_hosters(markup, "http://b").into_iter().map(|h| (h.name, h.lang, h.redirect_url)).collect();
     assert_eq!(
         got,
         [
-            ("VOE".into(), 5, "lang-5".into(), "http://b/r?t=1".into()),
-            ("Vidmoly".into(), 1, LANG_GER_SUB.into(), "http://b/r?t=4".into()),
+            ("VOE".into(), "lang-5".into(), "http://b/r?t=1".into()),
+            ("Vidmoly".into(), LANG_GER_SUB.into(), "http://b/r?t=4".into()),
+            ("VOE".into(), "lang-2".into(), "http://b/r?t=5".into()),
         ]
     );
 }
@@ -382,6 +370,23 @@ fn site_page_raises_blocked() {
     assert_eq!(status, 403);
     assert_eq!(protection, "DDoS-Guard");
     assert!(!err.is_cloudflare());
+}
+
+#[test]
+fn site_page_redirected_to_a_challenge_on_another_host_is_blocked() {
+    let challenge = serve(403, CLOUDFLARE_PAGE, "cloudflare");
+    let target = format!("{}/challenge", challenge.url);
+    let server = Server::start(move |_| Reply::redirect(302, &target));
+    let client = Client::new(&server.url, "ua", None).without_delays();
+    let page = format!("{}/anime/stream/naruto", server.url);
+    match client.get(&page, &[]) {
+        Err(Error::Blocked { url, status: 403, protection }) => {
+            assert_eq!(protection, "Cloudflare");
+            assert_eq!(url, page);
+        }
+        other => panic!("expected Blocked, got {other:?}"),
+    }
+    assert_eq!(challenge.requests().len(), 1);
 }
 
 #[test]

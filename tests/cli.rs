@@ -85,7 +85,7 @@ fn episode_url(slug: &str, season: u32, number: u32) -> String {
 }
 
 fn hoster(lang: &str) -> Hoster {
-    Hoster { name: "VOE".into(), lang_key: 1, lang: lang.into(), redirect_url: "https://aniworld.to/r?t=1".into() }
+    Hoster { name: "VOE".into(), lang: lang.into(), redirect_url: "https://aniworld.to/r?t=1".into() }
 }
 
 impl Fake {

@@ -32,13 +32,11 @@ impl Episode {
 
 /// A hoster entry on an episode page.
 ///
-/// `lang_key` is the site's raw integer language marker, `lang` our canonical
-/// token (see `config`), read off the button's language label.
+/// `lang` is our canonical token (see `config`), read off the button's language label.
 /// `redirect_url` leads to the hoster's embed page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hoster {
     pub name: String,
-    pub lang_key: i64,
     pub lang: String,
     pub redirect_url: String,
 }
@@ -62,7 +60,7 @@ mod tests {
         assert_eq!(movie.label(), "Film 2");
         let series = Series { title: "Naruto".into(), slug: "naruto".into(), url: "u".into() };
         assert_eq!(series.title, "Naruto");
-        let h = Hoster { name: "VOE".into(), lang_key: 1, lang: "ger-dub".into(), redirect_url: "/redirect/1".into() };
+        let h = Hoster { name: "VOE".into(), lang: "ger-dub".into(), redirect_url: "/redirect/1".into() };
         assert_eq!(h.name, "VOE");
     }
 }
