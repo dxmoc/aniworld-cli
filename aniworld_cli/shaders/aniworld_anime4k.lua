@@ -22,6 +22,9 @@ for i, preset in ipairs(presets) do
     index[preset.id] = i
 end
 local active = index[opts.active] and opts.active or "off"
+if active == "off" and #mp.get_property_native("glsl-shaders", {}) > 0 then
+    active = "" -- shaders from the user's own mpv config: none of ours is active
+end
 
 local function apply(id)
     local preset = presets[index[id]]
@@ -52,7 +55,7 @@ local function menu()
     end
     if not (ok and input.select) then
         -- mpv before 0.39 has no select list: step to the next preset.
-        return apply(presets[index[active] % #presets + 1].id)
+        return apply(presets[(index[active] or 1) % #presets + 1].id)
     end
     local items = {}
     for i, preset in ipairs(presets) do
