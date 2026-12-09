@@ -8,6 +8,50 @@
 //! Entry point: argument parsing, --login / --logout, then `cli::run`.
 //! Port of `aniworld_cli/__main__.py`.
 
+use std::time::Duration;
+
+use aniworld_cli::args::Args;
+use aniworld_cli::config::{Settings, env_var};
+use aniworld_cli::real::RealDeps;
+use aniworld_cli::term::{self, Abort, Kind};
+use aniworld_cli::{auth, cli, login};
+use clap::Parser;
+
+/// The real terminal, site and CLI behind `login::Io`.
+struct Terminal;
+
+impl login::Io for Terminal {
+    fn line(&mut self, kind: Kind, text: &str) {
+        term::print_line(kind, text)
+    }
+    fn raw(&mut self, text: &str) {
+        term::raw(text)
+    }
+    fn read_hidden(&mut self, prompt: &str, abort: Abort) -> Option<String> {
+        term::read_hidden(prompt, abort)
+    }
+    fn check_token(&mut self, settings: &Settings, token: &str) -> Option<bool> {
+        auth::check_token(&settings.base_url, &settings.user_agent, token)
+    }
+    fn stdin_tty(&self) -> bool {
+        term::stdin_is_tty()
+    }
+    fn stdout_tty(&self) -> bool {
+        term::stdout_is_tty()
+    }
+    fn wait_enter(&mut self, timeout: Duration, abort: Abort) -> bool {
+        term::wait_enter(timeout, abort)
+    }
+    fn run_cli(&mut self, args: &Args) -> i32 {
+        cli::run(args, &mut RealDeps::new(args))
+    }
+}
+
 fn main() {
-    todo!("port __main__.main")
+    term::enable_ansi();
+    let args = Args::parse();
+    term::install_interrupt_handler();
+    let settings = Settings::from_env(args.lang.as_deref(), args.hoster.as_deref());
+    let code = login::run(&args, &settings, env_var("ANIWORLD_TOKEN").as_deref(), &mut Terminal);
+    std::process::exit(code);
 }

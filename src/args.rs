@@ -3,7 +3,8 @@
 use clap::Parser;
 
 #[derive(Parser, Debug, Clone, Default, PartialEq, Eq)]
-#[command(name = "aniworld-cli", version, about = "Stream anime from aniworld.to with mpv.")]
+// infer_long_args: argparse also takes unambiguous abbreviations like `--epi 1-3`.
+#[command(name = "aniworld-cli", version, about = "Stream anime from aniworld.to with mpv.", infer_long_args = true)]
 pub struct Args {
     /// search term (optional)
     pub query: Option<String>,

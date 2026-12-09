@@ -13,6 +13,7 @@ pub mod episode;
 pub mod extractors;
 pub mod http;
 pub mod i18n;
+pub mod login;
 pub mod models;
 pub mod player;
 pub mod real;
