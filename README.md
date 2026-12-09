@@ -5,6 +5,8 @@
   <a href="https://github.com/pystardust/ani-cli">ani-cli</a>.
 </p>
 
+<p align="center"><a href="https://aniworld-cli.pages.dev"><b>aniworld-cli.pages.dev</b></a></p>
+
 <p align="center">
   <a href="https://github.com/dxmoc/aniworld-cli/actions/workflows/tests.yml"><img src="https://github.com/dxmoc/aniworld-cli/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
   <a href="https://github.com/dxmoc/aniworld-cli/releases/latest"><img src="https://img.shields.io/github/v/release/dxmoc/aniworld-cli" alt="release"></a>
