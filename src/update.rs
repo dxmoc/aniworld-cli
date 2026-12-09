@@ -21,6 +21,8 @@ pub enum Install {
     InstallSh,
     /// install.ps1: the binary lives in `%LOCALAPPDATA%\aniworld-cli`.
     WindowsZip,
+    /// A release archive unpacked anywhere else (fzf next to the binary): nothing to run, only the download page.
+    Archive,
     /// A Nix store path: updates go through Nix, no check at all.
     Nix,
     /// Anything else, e.g. `cargo install`.
@@ -36,8 +38,12 @@ pub fn parse_version(text: &str) -> Option<Vec<u64>> {
 /// Classify `exe` (the canonical path of this binary) for an OS and environment
 /// (`env` treats empty as unset; `home` is the user's home).
 pub fn detect_install(exe: &Path, windows: bool, env: &dyn Fn(&str) -> Option<String>, home: &Path) -> Install {
+    // Release archives ship fzf next to the binary; the installers' folders have it too, so they are checked first.
+    let fzf = if windows { "fzf.exe" } else { "fzf" };
+    let other =
+        || if exe.parent().is_some_and(|dir| dir.join(fzf).is_file()) { Install::Archive } else { Install::Cargo };
     if windows {
-        let Some(base) = env("LOCALAPPDATA") else { return Install::Cargo };
+        let Some(base) = env("LOCALAPPDATA") else { return other() };
         let base = PathBuf::from(base).join("aniworld-cli");
         let base = std::fs::canonicalize(&base).unwrap_or(base);
         // Windows paths compare case-insensitively, and canonicalize() adds a \\?\ prefix.
@@ -45,16 +51,17 @@ pub fn detect_install(exe: &Path, windows: bool, env: &dyn Fn(&str) -> Option<St
             let p = p.to_string_lossy().replace('/', "\\").to_lowercase();
             p.strip_prefix(r"\\?\").unwrap_or(&p).trim_end_matches('\\').to_string()
         };
-        return if norm(exe).starts_with(&(norm(&base) + "\\")) { Install::WindowsZip } else { Install::Cargo };
+        return if norm(exe).starts_with(&(norm(&base) + "\\")) { Install::WindowsZip } else { other() };
     }
     if exe.starts_with("/nix/store") {
         return Install::Nix;
     }
-    let data = env("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
+    // has_root, not is_absolute: the same on Unix, and on a Windows host "/x" still counts (tests).
+    let data = env("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.has_root());
     let base = data.unwrap_or_else(|| home.join(".local").join("share")).join("aniworld-cli");
     // The exe path is canonical, so a symlinked home must be resolved too.
     let base = std::fs::canonicalize(&base).unwrap_or(base);
-    if exe.starts_with(&base) { Install::InstallSh } else { Install::Cargo }
+    if exe.starts_with(&base) { Install::InstallSh } else { other() }
 }
 
 /// The install kind of the running binary.
@@ -64,21 +71,25 @@ pub fn current_install() -> Install {
 }
 
 /// The command to show and the argv that runs it:
-/// InstallSh: `curl -fsSL {RAW_URL}/install.sh | bash`, argv `bash -c <command>`;
+/// InstallSh: `curl -fsSL {RAW_URL}/install.sh | bash`, argv `bash -c "set -o pipefail; <command>"`;
 /// WindowsZip: `irm {RAW_URL}/install.ps1 | iex`, argv `powershell -NoProfile -Command
 ///   "Wait-Process -Id <pid> -ErrorAction SilentlyContinue; <command>"` (the folder is locked while we run);
+/// Archive: `{REPO_URL}/releases/latest` to download by hand, argv empty;
 /// Cargo/Nix: `cargo install --locked --force --git {REPO_URL} --tag <tag>`, argv the same words.
 pub fn upgrade_command(install: Install, tag: &str, pid: u32) -> (String, Vec<String>) {
     match install {
         Install::InstallSh => {
             let command = format!("curl -fsSL {RAW_URL}/install.sh | bash");
-            (command.clone(), vec!["bash".into(), "-c".into(), command])
+            // Without pipefail a failed download exits 0: bash runs the empty input.
+            let script = format!("set -o pipefail; {command}");
+            (command, vec!["bash".into(), "-c".into(), script])
         }
         Install::WindowsZip => {
             let command = format!("irm {RAW_URL}/install.ps1 | iex");
             let script = format!("Wait-Process -Id {pid} -ErrorAction SilentlyContinue; {command}");
             (command, vec!["powershell".into(), "-NoProfile".into(), "-Command".into(), script])
         }
+        Install::Archive => (format!("{REPO_URL}/releases/latest"), Vec::new()),
         Install::Cargo | Install::Nix => {
             let argv: Vec<String> =
                 ["cargo", "install", "--locked", "--force", "--git", REPO_URL, "--tag", tag].map(String::from).into();
@@ -179,6 +190,11 @@ pub fn run(argv: &[String], detached: bool) -> i32 {
         return if cmd.spawn().is_ok() { 0 } else { 127 };
     }
     cmd.status().map(|status| status.code().unwrap_or(1)).unwrap_or(127)
+}
+
+/// Whether `upgrade` can update the running binary (not an unpacked release archive).
+pub fn can_upgrade() -> bool {
+    current_install() != Install::Archive
 }
 
 /// Whether `upgrade` hands off to a process that runs after we exit (Windows zip).

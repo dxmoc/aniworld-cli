@@ -1,7 +1,6 @@
 //! Terminal I/O: ani-cli style status lines, fzf menus, line prompts with the
 //! Python version's Ctrl+C behaviour, hidden input, and Enter-or-timeout waits.
 
-use std::ffi::OsStr;
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -96,29 +95,14 @@ fn os_width() -> Option<usize> {
 /// fzf next to this executable (release archives ship it), else from PATH.
 pub fn find_fzf() -> Option<PathBuf> {
     // Canonical, so a symlink in PATH still finds the fzf shipped next to the real binary.
-    let exe_dir = std::env::current_exe().and_then(std::fs::canonicalize).ok();
-    find_fzf_in(exe_dir.as_deref().and_then(Path::parent), std::env::var_os("PATH").as_deref())
+    let exe = std::env::current_exe().and_then(std::fs::canonicalize).ok();
+    exe.as_deref().and_then(Path::parent).and_then(bundled_fzf).or_else(|| crate::player::which("fzf"))
 }
 
-/// `find_fzf` with the executable's directory and the PATH value given.
-pub fn find_fzf_in(exe_dir: Option<&Path>, path: Option<&OsStr>) -> Option<PathBuf> {
-    let name = if cfg!(windows) { "fzf.exe" } else { "fzf" };
-    exe_dir
-        .map(Path::to_path_buf)
-        .into_iter()
-        .chain(path.into_iter().flat_map(std::env::split_paths))
-        .map(|dir| dir.join(name))
-        .find(|candidate| is_executable(candidate))
-}
-
-fn is_executable(path: &Path) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        path.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-    }
-    #[cfg(not(unix))]
-    path.is_file()
+/// `<exe_dir>/fzf` (`fzf.exe` on Windows) if it is an executable file.
+pub fn bundled_fzf(exe_dir: &Path) -> Option<PathBuf> {
+    let path = exe_dir.join(if cfg!(windows) { "fzf.exe" } else { "fzf" });
+    crate::player::is_executable(&path).then_some(path)
 }
 
 /// Show `labels` in fzf like ani-cli and return the picked index; None on Esc,
@@ -156,7 +140,14 @@ pub fn select(fzf: &Path, message: &str, labels: &[String], header: &str) -> Opt
 /// line ending; None on EOF. Ctrl+C runs `abort`.
 pub fn read_line(prompt: &str, abort: Abort) -> Option<String> {
     let _mode = enter(Mode::Prompt(abort));
-    raw(prompt);
+    // Python's input(): the prompt goes to stderr when stdin and stdout are both terminals, else to stdout.
+    if stdin_is_tty() && stdout_is_tty() {
+        let mut err = io::stderr().lock();
+        let _ = err.write_all(prompt.as_bytes());
+        let _ = err.flush();
+    } else {
+        raw(prompt);
+    }
     read_stdin_line()
 }
 
@@ -258,7 +249,10 @@ enum Mode {
 
 static MODE: Mutex<Mode> = Mutex::new(Mode::Idle);
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+/// Pid of the running mpv, 0 while none runs.
+pub(crate) static PLAYER: Mutex<u32> = Mutex::new(0);
+
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -295,9 +289,35 @@ pub fn install_interrupt_handler() {
         match mode {
             Mode::Fzf => {}
             Mode::Prompt(abort) => run_abort(&abort),
-            Mode::Idle => run_abort(&Abort { message: Some((Kind::Plain, crate::t!("goodbye"))), code: 130 }),
+            Mode::Idle => {
+                // Held until exit: once mpv ends, the main thread must not go on to an error line or a menu.
+                let _player = lock(&PLAYER);
+                #[cfg(windows)]
+                kill_player(*_player);
+                run_abort(&Abort { message: Some((Kind::Plain, crate::t!("goodbye"))), code: 130 })
+            }
         }
     });
+}
+
+/// End the running mpv: on Windows it is a GUI program and gets no console Ctrl+C
+/// (Python's subprocess.run killed it). Unix terminals send SIGINT to mpv themselves.
+#[cfg(windows)]
+fn kill_player(pid: u32) {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
+    if pid == 0 {
+        return;
+    }
+    // SAFETY: plain process calls on a handle we close again. `play` holds the
+    // child's own handle until it clears PLAYER, so the pid cannot be reused.
+    unsafe {
+        let handle = OpenProcess(PROCESS_TERMINATE, 0, pid);
+        if !handle.is_null() {
+            TerminateProcess(handle, 1);
+            CloseHandle(handle);
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -312,13 +332,15 @@ static ECHO: Mutex<Option<Echo>> = Mutex::new(None);
 /// a Ctrl+C at any point can restore it.
 #[cfg(unix)]
 fn echo_off() -> bool {
+    // Held throughout, so the Ctrl+C handler never sees echo off without the saved state.
+    let mut echo = lock(&ECHO);
     // SAFETY: tcgetattr/tcsetattr on fd 0 with valid termios structs.
     unsafe {
         let mut saved: libc::termios = std::mem::zeroed();
         if libc::tcgetattr(0, &mut saved) != 0 {
             return false;
         }
-        *lock(&ECHO) = Some(saved);
+        *echo = Some(saved);
         let mut quiet = saved;
         quiet.c_lflag &= !libc::ECHO;
         libc::tcsetattr(0, libc::TCSAFLUSH, &quiet);
@@ -337,6 +359,8 @@ fn echo_off() -> bool {
     use windows_sys::Win32::System::Console::{
         ENABLE_ECHO_INPUT, GetConsoleMode, GetStdHandle, STD_INPUT_HANDLE, SetConsoleMode,
     };
+    // Held throughout, so the Ctrl+C handler never sees echo off without the saved state.
+    let mut echo = lock(&ECHO);
     // SAFETY: console mode calls on the process's stdin handle.
     unsafe {
         let handle = GetStdHandle(STD_INPUT_HANDLE);
@@ -344,7 +368,7 @@ fn echo_off() -> bool {
         if GetConsoleMode(handle, &mut mode) == 0 {
             return false;
         }
-        *lock(&ECHO) = Some(mode);
+        *echo = Some(mode);
         SetConsoleMode(handle, mode & !ENABLE_ECHO_INPUT);
     }
     true
@@ -358,7 +382,8 @@ fn set_echo(saved: Echo) {
 }
 
 fn restore_echo() {
-    if let Some(saved) = lock(&ECHO).take() {
+    let mut echo = lock(&ECHO);
+    if let Some(saved) = echo.take() {
         set_echo(saved);
     }
 }

@@ -109,6 +109,9 @@ impl Deps for RealDeps {
     fn upgrade(&mut self, tag: &str) -> i32 {
         crate::update::upgrade(tag)
     }
+    fn can_upgrade(&self) -> bool {
+        crate::update::can_upgrade()
+    }
     fn update_hands_off(&self) -> bool {
         crate::update::hands_off()
     }

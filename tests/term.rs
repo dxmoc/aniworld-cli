@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use aniworld_cli::term::{self, find_fzf_in, styled};
+use aniworld_cli::term::{self, bundled_fzf, styled};
 
 #[test]
 fn styled_on_a_terminal_and_plain_otherwise() {
@@ -16,7 +16,7 @@ fn select_without_fzf_returns_none() {
 
 #[cfg(unix)]
 mod unix {
-    use std::ffi::{CStr, OsString};
+    use std::ffi::CStr;
     use std::fs::{self, File};
     use std::io::{Read, Write};
     use std::os::fd::{AsRawFd, FromRawFd};
@@ -26,7 +26,7 @@ mod unix {
     use std::sync::{Mutex, MutexGuard, PoisonError};
     use std::time::{Duration, Instant};
 
-    use aniworld_cli::term::{self, Abort, Kind, find_fzf_in};
+    use aniworld_cli::term::{self, Abort, Kind, bundled_fzf};
 
     /// Held while writing and running a script and around every spawn: a script
     /// still open for writing in another thread's forked child fails with ETXTBSY.
@@ -123,21 +123,14 @@ mod unix {
     }
 
     #[test]
-    fn find_fzf_prefers_the_copy_next_to_the_executable() {
+    fn bundled_fzf_must_be_executable() {
         let exe_dir = tempfile::tempdir().unwrap();
-        let on_path = tempfile::tempdir().unwrap();
-        let empty = tempfile::tempdir().unwrap();
-        write_exe(&on_path.path().join("fzf"), "");
-        let path: OsString = std::env::join_paths([empty.path(), on_path.path()]).unwrap();
-
-        assert_eq!(find_fzf_in(Some(exe_dir.path()), Some(&path)), Some(on_path.path().join("fzf")));
-        write_exe(&exe_dir.path().join("fzf"), "");
-        assert_eq!(find_fzf_in(Some(exe_dir.path()), Some(&path)), Some(exe_dir.path().join("fzf")));
-        assert_eq!(find_fzf_in(Some(empty.path()), None), None);
-
+        let fzf = exe_dir.path().join("fzf");
+        write_exe(&fzf, "");
+        assert_eq!(bundled_fzf(exe_dir.path()), Some(fzf.clone()));
         // Not executable: skipped, like shutil.which.
-        fs::set_permissions(on_path.path().join("fzf"), fs::Permissions::from_mode(0o644)).unwrap();
-        assert_eq!(find_fzf_in(None, Some(&path)), None);
+        fs::set_permissions(&fzf, fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(bundled_fzf(exe_dir.path()), None);
     }
 
     // --- The real terminal code, run in a child copy of this test binary ------
@@ -177,13 +170,13 @@ mod unix {
         }
     }
 
-    fn spawn_child(what: &str, stdin: Stdio) -> Child {
+    fn spawn_child(what: &str, stdin: Stdio, stdout: Stdio) -> Child {
         let _lock = spawn_lock();
         Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "unix::child", "--nocapture", "--test-threads=1", "-q"])
             .env(CHILD, what)
             .stdin(stdin)
-            .stdout(Stdio::piped())
+            .stdout(stdout)
             .stderr(Stdio::piped())
             .spawn()
             .unwrap()
@@ -218,7 +211,7 @@ mod unix {
 
     #[test]
     fn wait_enter_posix() {
-        let mut child = spawn_child("wait", Stdio::piped());
+        let mut child = spawn_child("wait", Stdio::piped(), Stdio::piped());
         child.stdin.take().unwrap().write_all(b"abc\nnext\n").unwrap();
         let out = child.wait_with_output().unwrap();
         let text = String::from_utf8_lossy(&out.stdout);
@@ -226,7 +219,7 @@ mod unix {
         // The line is consumed, not left for the search prompt.
         assert!(text.contains("<rest=\"next\\n\">"), "{text}");
 
-        let mut child = spawn_child("wait", Stdio::piped());
+        let mut child = spawn_child("wait", Stdio::piped(), Stdio::piped());
         let stdin = child.stdin.take().unwrap();
         let text = read_rest(child.stdout.take());
         drop(stdin);
@@ -237,7 +230,7 @@ mod unix {
 
     #[test]
     fn ctrl_c_at_a_prompt_runs_its_abort() {
-        let mut child = spawn_child("prompt", Stdio::piped());
+        let mut child = spawn_child("prompt", Stdio::piped(), Stdio::piped());
         let _stdin = child.stdin.take();
         let mut stdout = child.stdout.take().unwrap();
         read_until(&mut stdout, "ready>");
@@ -248,8 +241,18 @@ mod unix {
     }
 
     #[test]
+    fn prompt_goes_to_stderr_when_stdin_and_stdout_are_terminals() {
+        let (mut master, slave) = pty();
+        let child = spawn_child("prompt", Stdio::from(slave.try_clone().unwrap()), Stdio::from(slave));
+        master.write_all(b"x\n").unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success());
+        assert_eq!(String::from_utf8_lossy(&out.stderr), "ready>");
+    }
+
+    #[test]
     fn ctrl_c_elsewhere_says_goodbye() {
-        let mut child = spawn_child("idle", Stdio::null());
+        let mut child = spawn_child("idle", Stdio::null(), Stdio::piped());
         let mut stdout = child.stdout.take().unwrap();
         read_until(&mut stdout, "ready>");
         interrupt(&child);
@@ -288,7 +291,7 @@ mod unix {
     fn hidden_child() -> (Child, File, File, String) {
         let (master, slave) = pty();
         assert!(echo_on(&slave));
-        let mut child = spawn_child("hidden", Stdio::from(slave.try_clone().unwrap()));
+        let mut child = spawn_child("hidden", Stdio::from(slave.try_clone().unwrap()), Stdio::piped());
         read_until(child.stdout.as_mut().unwrap(), "go>");
         let prompt = read_until(child.stderr.as_mut().unwrap(), "ready>");
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -322,6 +325,6 @@ mod unix {
 }
 
 #[test]
-fn find_fzf_in_finds_nothing_without_dirs() {
-    assert_eq!(find_fzf_in(None, None), None);
+fn bundled_fzf_finds_nothing_in_an_empty_dir() {
+    assert_eq!(bundled_fzf(tempfile::tempdir().unwrap().path()), None);
 }

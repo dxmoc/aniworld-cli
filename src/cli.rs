@@ -57,6 +57,8 @@ pub trait Deps {
     fn update_notice(&self, tag: &str) -> String;
     fn update_command(&self, tag: &str) -> String;
     fn upgrade(&mut self, tag: &str) -> i32;
+    /// False when there is no updater to run (an unpacked release archive): only the notice then.
+    fn can_upgrade(&self) -> bool;
     /// The update runs after this process exits (Windows zip install).
     fn update_hands_off(&self) -> bool;
 
@@ -127,45 +129,18 @@ pub fn menu_header(messages: &[String], columns: usize) -> String {
     messages.iter().flat_map(|m| wrap(m, width)).collect::<Vec<_>>().join("\n")
 }
 
-/// Python `textwrap.wrap(text, width, break_long_words=False, break_on_hyphens=False)`.
-/// shortcut: a tab counts as one column (textwrap expands it to 8); error lines carry no tabs.
+/// Python `textwrap.wrap(text, width, break_long_words=False, break_on_hyphens=False)`
+/// for single-spaced text: words fill each line greedily, a longer word gets a line of its own.
+/// shortcut: whitespace runs count as one space (textwrap keeps them); error lines are single-spaced.
 fn wrap(text: &str, width: usize) -> Vec<String> {
-    // Runs of whitespace and of other characters, whitespace turned into spaces.
-    let mut chunks: Vec<String> = Vec::new();
-    for c in text.chars() {
-        let space = matches!(c, '\t' | '\n' | '\x0b' | '\x0c' | '\r' | ' ');
-        let c = if space { ' ' } else { c };
-        match chunks.last_mut() {
-            Some(last) if last.starts_with(' ') == space => last.push(c),
-            _ => chunks.push(c.to_string()),
-        }
-    }
-    chunks.reverse();
-    let len = |s: &String| s.chars().count();
-    let mut lines = Vec::new();
-    while !chunks.is_empty() {
-        let mut line: Vec<String> = Vec::new();
-        let mut used = 0;
-        // Leading whitespace is dropped on every line but the first.
-        if !lines.is_empty() && chunks.last().is_some_and(|c| c.starts_with(' ')) {
-            chunks.pop();
-        }
-        while let Some(chunk) = chunks.last() {
-            if used + len(chunk) > width {
-                break;
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        match lines.last_mut() {
+            Some(line) if line.chars().count() + 1 + word.chars().count() <= width => {
+                line.push(' ');
+                line.push_str(word);
             }
-            used += len(chunk);
-            line.extend(chunks.pop());
-        }
-        // A word longer than the width goes on a line of its own, unbroken.
-        if line.is_empty() && chunks.last().is_some_and(|c| len(c) > width) {
-            line.extend(chunks.pop());
-        }
-        if line.last().is_some_and(|c| c.starts_with(' ')) {
-            line.pop();
-        }
-        if !line.is_empty() {
-            lines.push(line.concat());
+            _ => lines.push(word.to_string()),
         }
     }
     lines
@@ -252,7 +227,7 @@ impl Flow<'_> {
         if self.deps.stdout_tty()
             && let Some(tag) = self.deps.newer_release()
         {
-            if self.deps.stdin_tty() && !self.args.no_menu {
+            if self.deps.stdin_tty() && !self.args.no_menu && self.deps.can_upgrade() {
                 if self.offer_update(&tag) {
                     return Ok(0);
                 }

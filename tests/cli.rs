@@ -73,6 +73,7 @@ struct Fake {
     upgrade_rc: i32,
     upgrades: Vec<String>,
     hands_off: bool,
+    can_upgrade: bool,
     anime4k_fails: bool,
 }
 
@@ -133,6 +134,7 @@ impl Fake {
             upgrade_rc: 0,
             upgrades: Vec::new(),
             hands_off: false,
+            can_upgrade: true,
             anime4k_fails: false,
         }
     }
@@ -296,6 +298,9 @@ impl Deps for Fake {
     }
     fn update_hands_off(&self) -> bool {
         self.hands_off
+    }
+    fn can_upgrade(&self) -> bool {
+        self.can_upgrade
     }
     fn settings(&self) -> &Settings {
         &self.settings
@@ -726,6 +731,17 @@ fn no_menu_only_prints_the_hint() {
     assert!(fake.prompts.is_empty());
     assert!(fake.upgrades.is_empty());
     assert!(fake.lines(Kind::Warn).iter().any(|l| l.contains("Run: the-update-command")));
+}
+
+#[test]
+fn unpacked_release_archive_only_gets_the_hint() {
+    let mut fake = startup(Some("asked"));
+    fake.can_upgrade = false;
+    cli::run(&Args { debug: true, ..args() }, &mut fake);
+    assert!(fake.prompts.is_empty());
+    assert!(fake.upgrades.is_empty());
+    assert!(fake.lines(Kind::Warn).iter().any(|l| l.contains("Run: the-update-command")));
+    assert_eq!(fake.searches.len(), 1);
 }
 
 #[test]
