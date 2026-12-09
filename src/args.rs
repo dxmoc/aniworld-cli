@@ -4,7 +4,14 @@ use clap::Parser;
 
 #[derive(Parser, Debug, Clone, Default, PartialEq, Eq)]
 // infer_long_args: argparse also takes unambiguous abbreviations like `--epi 1-3`.
-#[command(name = "aniworld-cli", version, about = "Stream anime from aniworld.to with mpv.", infer_long_args = true)]
+// args_override_self: argparse keeps the last of a repeated option, so `--lang` in a shell alias can be overridden.
+#[command(
+    name = "aniworld-cli",
+    version,
+    about = "Stream anime from aniworld.to with mpv.",
+    infer_long_args = true,
+    args_override_self = true
+)]
 pub struct Args {
     /// search term (optional)
     pub query: Option<String>,

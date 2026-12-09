@@ -6,7 +6,7 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use aniworld_cli::update::{self, Install, RAW_URL, TIMEOUT};
+use aniworld_cli::update::{self, Install, RAW_URL, REPO_URL, TIMEOUT};
 use common::{Reply, Server};
 
 const SOURCE: &str = "cargo install --locked --force --git https://github.com/dxmoc/aniworld-cli --tag v9.0.0";
@@ -94,6 +94,8 @@ fn upgrade_command_matches_install() {
     assert_eq!(shown(Install::Cargo), SOURCE);
     assert_eq!(shown(Install::InstallSh), format!("curl -fsSL {RAW_URL}/install.sh | bash"));
     assert_eq!(shown(Install::WindowsZip), format!("irm {RAW_URL}/install.ps1 | iex"));
+    assert_eq!(shown(Install::Archive), format!("{REPO_URL}/releases/latest"));
+    assert!(update::upgrade_command(Install::Archive, "v9.0.0", 1).1.is_empty(), "nothing to run");
     assert_eq!(update::newer_release_for(Install::Nix, "0.2.3", || panic!("Nix asks no one")), None);
     assert_eq!(
         update::newer_release_for(Install::InstallSh, "0.2.3", || Some("v9.0.0".into())).as_deref(),
@@ -133,8 +135,14 @@ fn odd_cache_entry_is_silent() {
 #[test]
 fn upgrade_runs_what_the_notice_shows() {
     let (command, argv) = update::upgrade_command(Install::InstallSh, "v9.0.0", 1);
-    assert_eq!(argv, ["bash", "-c", &format!("curl -fsSL {RAW_URL}/install.sh | bash")]);
-    assert_eq!(argv[2], command);
+    assert_eq!(command, format!("curl -fsSL {RAW_URL}/install.sh | bash"));
+    assert_eq!(argv, ["bash", "-c", &format!("set -o pipefail; {command}")]);
+    #[cfg(unix)]
+    {
+        // A failed download fails the update instead of bash running empty input.
+        let failing = argv[2].replace(&command, "false | bash");
+        assert_eq!(update::run(&["bash".into(), "-c".into(), failing], false), 1);
+    }
     for install in [Install::Cargo, Install::Nix] {
         let (command, argv) = update::upgrade_command(install, "v9.0.0", 1);
         assert_eq!(command, SOURCE);
@@ -227,4 +235,36 @@ fn detects_the_windows_zip_case_insensitively() {
     assert_eq!(zip(r"C:\Users\U\AppData\Local\aniworld-cli-old\aniworld-cli.exe"), Install::Cargo);
     let unset = update::detect_install(Path::new(r"C:\x\aniworld-cli.exe"), true, &env_of(&[]), home);
     assert_eq!(unset, Install::Cargo);
+}
+
+#[test]
+fn detects_an_unpacked_release_archive_by_its_fzf() {
+    let tmp = tempfile::tempdir().unwrap();
+    // Canonical like the real exe path (Windows temp dirs may be 8.3 short names).
+    let root = std::fs::canonicalize(tmp.path()).unwrap();
+    let home = root.join("home");
+    let local = root.join("Local");
+    let install_sh = home.join(".local").join("share").join("aniworld-cli");
+    let zip = local.join("aniworld-cli");
+    let unpacked = root.join("Downloads").join("aniworld-cli-linux-x86_64");
+    let bare = root.join("bin");
+    for dir in [&install_sh, &zip, &unpacked, &bare] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    for dir in [&install_sh, &zip, &unpacked] {
+        std::fs::write(dir.join("fzf"), b"").unwrap();
+        std::fs::write(dir.join("fzf.exe"), b"").unwrap();
+    }
+    let unix = |exe: PathBuf| update::detect_install(&exe, false, &env_of(&[]), &home);
+    assert_eq!(unix(unpacked.join("aniworld-cli")), Install::Archive);
+    assert_eq!(unix(install_sh.join("aniworld-cli")), Install::InstallSh);
+    assert_eq!(unix(bare.join("aniworld-cli")), Install::Cargo);
+    let vars = [("LOCALAPPDATA", local.to_str().unwrap())];
+    let env = env_of(&vars);
+    let windows = |exe: PathBuf| update::detect_install(&exe, true, &env, &home);
+    assert_eq!(windows(unpacked.join("aniworld-cli.exe")), Install::Archive);
+    assert_eq!(windows(zip.join("aniworld-cli.exe")), Install::WindowsZip);
+    assert_eq!(windows(bare.join("aniworld-cli.exe")), Install::Cargo);
+    let unset = update::detect_install(&unpacked.join("aniworld-cli.exe"), true, &env_of(&[]), &home);
+    assert_eq!(unset, Install::Archive);
 }

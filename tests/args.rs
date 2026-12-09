@@ -68,3 +68,14 @@ fn unambiguous_abbreviations_work() {
     assert!(args.watchlist);
     assert!(parse(&["--lo"]).is_err(), "--lo could be --login or --logout");
 }
+
+#[test]
+fn a_repeated_option_keeps_the_last_value() {
+    // alias ani='aniworld-cli --lang ger-sub', then `ani --lang eng-sub`
+    let args = parse(&["--lang", "ger-sub", "--no-menu", "--lang", "eng-sub", "--no-menu"]).unwrap();
+    assert_eq!(args.lang.as_deref(), Some("eng-sub"));
+    assert!(args.no_menu);
+    let args = parse(&["--mpv-args", "--mute=yes", "--mpv-args", "--fs", "frieren"]).unwrap();
+    assert_eq!(args.mpv_args.as_deref(), Some("--fs"));
+    assert_eq!(args.query.as_deref(), Some("frieren"));
+}

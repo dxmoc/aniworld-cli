@@ -38,7 +38,7 @@ pub fn bundled_mpv(exe_dir: &Path) -> Option<PathBuf> {
 
 /// Python `shutil.which`: a name with a directory part is checked as is,
 /// a bare name is searched on PATH (with PATHEXT on Windows).
-fn which(name: &str) -> Option<PathBuf> {
+pub(crate) fn which(name: &str) -> Option<PathBuf> {
     let exts: Vec<String> = if cfg!(windows) {
         let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD;.VBS;.JS;.WS;.MSC".into());
         pathext.split(';').filter(|e| !e.is_empty()).map(String::from).collect()
@@ -63,7 +63,7 @@ fn which_in(name: &str, path: &OsStr, exts: &[String]) -> Option<PathBuf> {
     dirs.iter().flat_map(|dir| names.iter().map(move |n| dir.join(n))).find(|p| is_executable(p))
 }
 
-fn is_executable(path: &Path) -> bool {
+pub(crate) fn is_executable(path: &Path) -> bool {
     let Ok(meta) = path.metadata() else { return false };
     #[cfg(unix)]
     {
@@ -226,7 +226,12 @@ pub fn play(
 ) -> Result<i32, PlayerNotFound> {
     let mpv = find_mpv(mpv_path).ok_or_else(|| PlayerNotFound(install_hint()))?;
     let cmd = build_command(&mpv, stream, title, extra);
-    let status = Command::new(&mpv).args(&cmd[1..]).status().map_err(|_| PlayerNotFound(install_hint()))?;
+    let mut child = Command::new(&mpv).args(&cmd[1..]).spawn().map_err(|_| PlayerNotFound(install_hint()))?;
+    // For the Ctrl+C handler; cleared while `child` still holds the process handle.
+    *crate::term::lock(&crate::term::PLAYER) = child.id();
+    let status = child.wait();
+    *crate::term::lock(&crate::term::PLAYER) = 0;
+    let status = status.map_err(|_| PlayerNotFound(install_hint()))?;
     #[cfg(unix)]
     {
         use std::os::unix::process::ExitStatusExt;
