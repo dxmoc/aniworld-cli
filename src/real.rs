@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use crate::args::Args;
 use crate::cli::Deps;
-use crate::config::Settings;
-use crate::http::Error;
+use crate::config::{Settings, env_var};
+use crate::http::{Client, Error};
 use crate::models::{Episode, Hoster, Series, Stream};
 use crate::player::PlayerNotFound;
 use crate::site::Site;
@@ -22,9 +22,18 @@ pub struct RealDeps {
 impl RealDeps {
     /// Settings from the environment and `args`, the client with the login token.
     pub fn new(args: &Args) -> RealDeps {
-        let _ = args;
-        todo!()
+        let settings = Settings::from_env(args.lang.as_deref(), args.hoster.as_deref());
+        let token = crate::auth::load_token(env_var("ANIWORLD_TOKEN").as_deref(), &settings.state_dir);
+        let site = Site::new(Client::new(&settings.base_url, &settings.user_agent, token.as_deref()));
+        RealDeps { site, settings, token, player: args.player.clone() }
     }
+}
+
+/// Whether a browser can show a window: always off Linux; on Linux only with
+/// DISPLAY or WAYLAND_DISPLAY, else `webbrowser` would start a console browser
+/// (lynx, w3m) inside the terminal. `env` treats empty as unset.
+pub fn has_display_for(linux: bool, env: &dyn Fn(&str) -> Option<String>) -> bool {
+    !linux || env("DISPLAY").is_some() || env("WAYLAND_DISPLAY").is_some()
 }
 
 impl Deps for RealDeps {
@@ -41,8 +50,16 @@ impl Deps for RealDeps {
         self.site.list_hosters(episode)
     }
     fn resolve_stream(&mut self, hosters: &[Hoster], language: Option<&str>) -> Result<Option<Stream>, Error> {
-        let _ = (hosters, language);
-        todo!()
+        let mut report = |line: &str| crate::term::print_line(Kind::Info, line);
+        let found = crate::resolve::resolve_stream(
+            &self.site.client,
+            hosters,
+            language,
+            &self.settings.prefs,
+            &mut report,
+            true,
+        )?;
+        Ok(found.map(|(stream, _)| stream))
     }
     fn line(&mut self, kind: Kind, text: &str) {
         crate::term::print_line(kind, text)
@@ -60,8 +77,7 @@ impl Deps for RealDeps {
         crate::term::terminal_width()
     }
     fn select(&mut self, message: &str, labels: &[String], header: &str) -> Option<usize> {
-        let _ = (message, labels, header);
-        todo!()
+        crate::term::select(&crate::term::find_fzf()?, message, labels, header)
     }
     fn fzf_available(&self) -> bool {
         crate::term::find_fzf().is_some()
@@ -76,11 +92,10 @@ impl Deps for RealDeps {
         crate::player::play(stream, self.player.as_deref(), Some(title), extra)
     }
     fn has_display(&self) -> bool {
-        todo!()
+        has_display_for(cfg!(target_os = "linux"), &env_var)
     }
     fn open_browser(&mut self, url: &str) -> bool {
-        let _ = url;
-        todo!()
+        webbrowser::open(url).is_ok()
     }
     fn newer_release(&mut self) -> Option<String> {
         crate::update::newer_release(crate::VERSION, &self.settings.state_dir)
@@ -103,9 +118,11 @@ impl Deps for RealDeps {
     fn token(&self) -> Option<String> {
         self.token.clone()
     }
-    fn install_anime4k(&mut self) -> io::Result<PathBuf> {
+    fn install_anime4k(&mut self) -> Result<PathBuf, (PathBuf, io::Error)> {
         let dir = crate::anime4k::default_dir();
-        crate::anime4k::install(&dir)?;
-        Ok(dir)
+        match crate::anime4k::install(&dir) {
+            Ok(()) => Ok(dir),
+            Err(e) => Err((dir, e)),
+        }
     }
 }
