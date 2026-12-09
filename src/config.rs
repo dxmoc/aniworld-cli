@@ -96,3 +96,26 @@ impl Settings {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_overrides() {
+        let env = |name: &str| match name {
+            "ANIWORLD_LANG" => Some("eng-sub, ger-dub".to_string()),
+            "ANIWORLD_HOSTER" => Some("VOE,Vidmoly".to_string()),
+            _ => None,
+        };
+        let prefs = Prefs::from(None, None, &env);
+        assert_eq!(prefs.languages, ["eng-sub", "ger-dub"]);
+        assert_eq!(prefs.hosters, ["VOE", "Vidmoly"]);
+    }
+
+    #[test]
+    fn default_priorities() {
+        assert_eq!(DEFAULT_LANGUAGE_PRIORITY[0], "ger-dub");
+        assert_eq!(DEFAULT_HOSTER_PRIORITY[0], "VOE");
+    }
+}
