@@ -38,8 +38,13 @@
             src = ./.;
             cargoLock.lockFile = ./Cargo.lock;
 
+            buildInputs = [ pkgs.aws-lc ];
+
             # mpv and fzf are run as programs, so they go on its PATH.
-            nativeBuildInputs = [ pkgs.makeWrapper ];
+            nativeBuildInputs = [
+              pkgs.makeWrapper
+              pkgs.pkg-config
+            ];
             postInstall = ''
               wrapProgram $out/bin/aniworld-cli \
                 --suffix PATH : ${
